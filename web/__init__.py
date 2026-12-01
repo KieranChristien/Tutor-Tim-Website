@@ -2,7 +2,7 @@ import os
 
 from dotenv import load_dotenv
 from flask import Flask
-from flask_bootstrap import Bootstrap
+from flask_bootstrap import Bootstrap5
 
 from web.extensions import db, migrate, limiter
 
@@ -144,7 +144,7 @@ def create_app() -> Flask:
     # Extensions
     # --------------------------------------------------
 
-    Bootstrap(app)
+    Bootstrap5(app)
 
     db.init_app(app)
     migrate.init_app(app, db)
