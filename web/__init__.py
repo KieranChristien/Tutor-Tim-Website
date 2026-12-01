@@ -154,7 +154,8 @@ def create_app() -> Flask:
     # Register blueprints
     # --------------------------------------------------
 
-    from web.routes.main import main
-    app.register_blueprint(main)
+    from web.routes import register_blueprints
+
+    register_blueprints(app)
 
     return app
