@@ -1,10 +1,620 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Template</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tutor Tim — Strategic English coaching for exams &amp; careers</title>
+<meta name="description" content="Targeted online English coaching for professionals and university candidates. IELTS, TOEIC, Cambridge FCE &amp; CAE, plus business and executive English. Level 5 TEFL &amp; TESOL qualified, 5+ years and 4,000+ lessons taught online.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark">TT</span>
+      <span class="brand-text">Tutor Tim<em>Strategic English coaching</em></span>
+    </a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+      <span class="nav-toggle-bars" aria-hidden="true"></span>
+      <span class="sr-only">Menu</span>
+    </button>
+    <nav class="nav" id="primary-nav">
+      <a href="#exams">Exams</a>
+      <a href="#business">Business English</a>
+      <a href="#pricing">Prices</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#why">Why me</a>
+      <a href="#faq">FAQ</a>
+      <a class="btn btn-small" href="#booking">Book a free 30-minute assessment class</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Online 1:1 coaching · Europe · Asia · South America</p>
+        <h1>Stop letting English hold back your career, promotion, or target exam score.</h1>
+        <p class="lead">
+          If you already understand English grammar but hesitate in high-stakes meetings, struggle to
+          structure persuasive emails, or keep falling just short of your required exam score, general
+          conversation classes will not get you there. You need targeted, strategic coaching.
+        </p>
+        <div class="hero-actions">
+          <a class="btn" href="#booking">Book a free 30-minute assessment class</a>
+          <a class="btn btn-ghost" href="#exams">See what I coach</a>
+        </div>
+        <ul class="hero-points">
+          <li>IELTS · TOEIC · Cambridge FCE &amp; CAE</li>
+          <li>Business &amp; executive English</li>
+          <li>Level 5 TEFL (168h) &amp; 120-hour TESOL</li>
+          <li>Over 4,000 lessons taught online</li>
+        </ul>
+      </div>
+      <div class="hero-art">
+        <img src="{{ url_for('static', filename='img/hero.jpg') }}" width="1184" height="880"
+             alt="Illustration of a sunlit desk with a laptop showing a one-to-one online lesson, a notebook and a coffee cup.">
+        <div class="hero-badge">
+          <strong>4,000+ lessons taught</strong>
+          <span>Five years of online 1-on-1 teaching, with a structured, results-first method.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="strip">
+    <div class="wrap strip-inner">
+      <span>IELTS Academic &amp; General</span>
+      <span>TOEIC</span>
+      <span>Cambridge FCE (B2) &amp; CAE (C1)</span>
+      <span>Executive &amp; business English</span>
+    </div>
+  </div>
+
+  <section class="section" id="problem">
+    <div class="wrap problem-grid">
+      <div>
+        <p class="eyebrow">The problem</p>
+        <h2>You don't need more conversation. You need a strategy.</h2>
+      </div>
+      <div class="problem-copy">
+        <p>
+          Most people who come to me can already read English, follow a series, and hold a conversation.
+          What's missing is control: the right register in an email, the structure that earns marks in
+          Writing Task 2, the calm delivery when a director asks you a question you didn't prepare for.
+        </p>
+        <p>
+          Those are specific, learnable skills — and they respond to targeted practice, not to an hour of
+          chatting about the weekend. Every session I run is built around the situation you actually need
+          to perform in, with feedback you can act on the same day.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="exams">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">Exam preparation</p>
+        <h2>Band scores and grades, approached like a checklist.</h2>
+        <p class="section-sub">
+          We work from the official criteria and your own past papers. You'll know exactly which part of
+          the score is leaking marks, and what we're doing about it this week.
+        </p>
+      </header>
+
+      <div class="cards cards-3">
+        <article class="card prog">
+          <p class="prog-label">Speaking &amp; Writing</p>
+          <h3>IELTS Academic &amp; General</h3>
+          <p class="prog-goal">Band-score optimisation where it counts.</p>
+          <ul class="ticks">
+            <li>Speaking Part 2 &amp; 3 strategy and fluency under time pressure</li>
+            <li>Writing Task 1 &amp; 2 structure, coherence and band descriptors</li>
+            <li>Timed mock tests, marked against the criteria</li>
+          </ul>
+        </article>
+
+        <article class="card prog">
+          <p class="prog-label">Listening &amp; Reading</p>
+          <h3>TOEIC</h3>
+          <p class="prog-goal">For corporate promotions, hiring and visa requirements.</p>
+          <ul class="ticks">
+            <li>Question-type tactics and pacing for both sections</li>
+            <li>Workplace vocabulary and paraphrase recognition</li>
+            <li>Score-targeted practice sets with error analysis</li>
+          </ul>
+        </article>
+
+        <article class="card prog">
+          <p class="prog-label">B2 &amp; C1</p>
+          <h3>Cambridge FCE &amp; CAE</h3>
+          <p class="prog-goal">Use of English, essay structure and exam technique.</p>
+          <ul class="ticks">
+            <li>Use of English and Reading drills with the rules behind them</li>
+            <li>Essay planning, register and linking language that scores</li>
+            <li>Speaking test technique with mock interviews</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="business">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">Business &amp; executive English</p>
+        <h2>The English your role actually demands.</h2>
+        <p class="section-sub">
+          We rehearse the real thing — your deck, your inbox, your interview panel — until your delivery
+          is clear, diplomatic and unremarkable in the best sense.
+        </p>
+      </header>
+
+      <div class="cards cards-3">
+        <article class="card prog">
+          <p class="prog-label">Presence</p>
+          <h3>Presentations, negotiations &amp; client meetings</h3>
+          <p class="prog-goal">High-impact delivery when the stakes are high.</p>
+          <ul class="ticks">
+            <li>Structuring an argument so it lands in English</li>
+            <li>Signposting, emphasis and handling interruptions</li>
+            <li>Diplomatic pushback, hedging and closing a negotiation</li>
+          </ul>
+        </article>
+
+        <article class="card prog">
+          <p class="prog-label">Writing</p>
+          <h3>Professional email &amp; report writing</h3>
+          <p class="prog-goal">Clear, diplomatic writing that gets a reply.</p>
+          <ul class="ticks">
+            <li>Tone, register and directness across cultures</li>
+            <li>Rewrites of your own emails, with the reasoning</li>
+            <li>Templates for escalations, updates and difficult news</li>
+          </ul>
+        </article>
+
+        <article class="card prog">
+          <p class="prog-label">Career</p>
+          <h3>Interviews &amp; CV positioning</h3>
+          <p class="prog-goal">For international roles and internal promotions.</p>
+          <ul class="ticks">
+            <li>Answer structures for competency and behavioural questions</li>
+            <li>Framing your experience for a foreign hiring manager</li>
+            <li>Mock interviews with direct, specific feedback</li>
+          </ul>
+        </article>
+      </div>
+
+      <p class="fineprint">
+        Programmes are built per student, and package hours can be split across goals — plenty of students
+        spend part of a package on exam technique and the rest on the meetings they have to run that month.
+      </p>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">Packages &amp; pricing</p>
+        <h2>Buy hours, get a plan.</h2>
+        <p class="section-sub">
+          Every lesson is 50 minutes, one-to-one and online. Longer packages lower the effective hourly
+          rate, and come with the diagnostic, written plan and checkpoints that make the hours count.
+        </p>
+      </header>
+
+      <div class="cards cards-4 packs">
+        <article class="pack">
+          <p class="pack-label">Pay-as-you-go</p>
+          <h3>Single Session</h3>
+          <p class="pack-price"><span>$32</span><em>/ lesson</em></p>
+          <p class="pack-rate">$32 effective rate per hour</p>
+          <dl class="pack-facts">
+            <div><dt>Structure</dt><dd>1 × 50 minutes</dd></div>
+            <div><dt>Best for</dt><dd>One specific need</dd></div>
+          </dl>
+          <p class="pack-cta">
+            <a class="btn btn-small" href="https://calendly.com/timothychristien/lesson-50-minutes" target="_blank" rel="noopener">Book a 50-minute lesson</a>
+          </p>
+        </article>
+
+        <article class="pack">
+          <p class="pack-label">Last-minute prep</p>
+          <h3>Exam Sprint</h3>
+          <p class="pack-price"><span>$145</span><em>/ 5 lessons</em></p>
+          <p class="pack-rate">$29 effective rate per hour</p>
+          <dl class="pack-facts">
+            <div><dt>Structure</dt><dd>5 × 50 minutes</dd></div>
+            <div><dt>Suggested pace</dt><dd>4 weeks, flexible</dd></div>
+            <div><dt>Target</dt><dd>IELTS / TOEIC</dd></div>
+          </dl>
+          <p class="pack-cta">
+            <a class="btn btn-small" href="https://calendly.com/timothychristien/lesson-50-minutes" target="_blank" rel="noopener">Book this package</a>
+          </p>
+        </article>
+
+        <article class="pack">
+          <p class="pack-label">Most ground covered</p>
+          <h3>Core Mastery</h3>
+          <p class="pack-price"><span>$280</span><em>/ 10 lessons</em></p>
+          <p class="pack-rate">$28 effective rate per hour</p>
+          <dl class="pack-facts">
+            <div><dt>Structure</dt><dd>10 × 50 minutes</dd></div>
+            <div><dt>Suggested pace</dt><dd>8 weeks, flexible</dd></div>
+            <div><dt>Target</dt><dd>FCE / CAE or business fluency</dd></div>
+          </dl>
+          <p class="pack-cta">
+            <a class="btn btn-small" href="https://calendly.com/timothychristien/lesson-50-minutes" target="_blank" rel="noopener">Book this package</a>
+          </p>
+        </article>
+
+        <article class="pack">
+          <p class="pack-label">Highest stakes</p>
+          <h3>Executive Intensive</h3>
+          <p class="pack-price"><span>$520</span><em>/ 20 lessons</em></p>
+          <p class="pack-rate">$26 effective rate per hour</p>
+          <dl class="pack-facts">
+            <div><dt>Structure</dt><dd>20 × 50 minutes</dd></div>
+            <div><dt>Suggested pace</dt><dd>14 weeks, flexible</dd></div>
+            <div><dt>Target</dt><dd>Promotion or Band 7.5+</dd></div>
+          </dl>
+          <p class="pack-cta">
+            <a class="btn btn-small" href="https://calendly.com/timothychristien/lesson-50-minutes" target="_blank" rel="noopener">Book this package</a>
+          </p>
+        </article>
+      </div>
+
+      <div class="policy">
+        <h3>Booking terms</h3>
+        <p>
+          <strong>24-hour cancellation rule.</strong> Lessons cancelled or moved with less than 24 hours'
+          notice are deducted from your package. This applies to every package, and is stated on your
+          booking confirmation and invoice.
+        </p>
+        <p>
+          <strong>Package windows are a plan, not a deadline.</strong> The 4, 8 and 14-week windows above
+          are the pace I recommend to keep momentum, not an expiry date. If work, travel or a moved exam
+          date means that timeline no longer fits, you don't lose the hours: tell me what has changed and,
+          with your agreement, we'll restructure the rest of the course around a new schedule. Unused
+          lessons stay on your account until they are taught.
+        </p>
+        <p>
+          Hours within a package can be used across exam preparation and business English, and any change
+          to the schedule is confirmed with you in writing before it takes effect.
+        </p>
+      </div>
+
+      <div class="pricing-cta">
+        <a class="btn" href="#booking">Book a free 30-minute assessment class</a>
+        <span>Not sure which package fits? Say what you're chasing and I'll tell you the honest minimum.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="why">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">Why work with me</p>
+        <h2>Experienced, certified, and allergic to vague lessons.</h2>
+      </header>
+
+      <div class="cards cards-3 why-grid">
+        <article class="why-item">
+          <p class="why-num">01</p>
+          <h3>5+ years, 4,000+ lessons</h3>
+          <p>More than 4,000 one-to-one lessons delivered online with a structured, results-first
+          methodology — not a different conversation topic every week.</p>
+        </article>
+        <article class="why-item">
+          <p class="why-num">02</p>
+          <h3>Certified specialist</h3>
+          <p>Level 5 TEFL (168 hours) and 120-hour TESOL qualified, with specialised training in Business
+          English and international exam frameworks.</p>
+        </article>
+        <article class="why-item">
+          <p class="why-num">03</p>
+          <h3>Measurable results</h3>
+          <p>Hundreds of professionals and university candidates across Europe, Asia and South America
+          have hit the score, the promotion or the offer they came for.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">How it works</p>
+        <h2>A diagnostic first, then a plan with dates on it.</h2>
+      </header>
+
+      <ol class="steps">
+        <li>
+          <span class="step-num">01</span>
+          <h3>Free 30-minute assessment</h3>
+          <p>You tell me the target: a band score, a presentation, an interview, a promotion. I ask about
+          your goals and background, then run a short speaking and reading assessment so we both know
+          where you actually stand.</p>
+        </li>
+        <li>
+          <span class="step-num">02</span>
+          <h3>Proposed course outline</h3>
+          <p>Within a day or two you receive a written outline: the gaps to close, the order we'll tackle
+          them, the package that fits and a realistic timeline to your deadline.</p>
+        </li>
+        <li>
+          <span class="step-num">03</span>
+          <h3>Coaching, with checkpoints</h3>
+          <p>Focused sessions on your real material, written corrections between lessons, and mock tests
+          scheduled so we see progress rather than assume it.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="about">
+    <div class="wrap about-grid">
+      <figure class="about-photo">
+        <img src="{{ url_for('static', filename='img/tim.jpg') }}" width="500" height="500"
+             alt="Tutor Tim, English teacher, photographed against a plain light wall." loading="lazy" decoding="async">
+        <figcaption>Tim · Tutor Tim</figcaption>
+      </figure>
+
+      <div class="about-copy">
+        <p class="eyebrow">About</p>
+        <h2>I teach the English that changes an outcome.</h2>
+        <p>
+          I'm Tim — Tutor Tim to my students. Over five years and more than 4,000 lessons, I've taught
+          English online, one-to-one,
+          to adults who need it for a reason: a university place, a visa, a promotion, a boardroom, a
+          relocation. Along the way that has meant professionals and university candidates across Europe,
+          Asia and South America, at every level from solid B1 to near-native C2.
+        </p>
+        <p>
+          My background is in exam frameworks and business communication rather than general conversation
+          practice. That shapes how I teach: we start from the criteria, the audience or the outcome, then
+          work backwards to the language you need. I correct a lot, I explain why, and I expect you to
+          leave each session with something you can use on Monday morning.
+        </p>
+        <p>
+          I'm Level 5 TEFL (168 hours) and 120-hour TESOL qualified, with specialised training in Business
+          English and international exam preparation.
+        </p>
+        <p class="mini-stat"><strong>Over 4,000 lessons</strong> taught online — and counting.</p>
+      </div>
+      <aside class="about-side">
+        <h3>Quick facts</h3>
+        <dl class="facts">
+          <div><dt>Qualifications</dt><dd>Level 5 TEFL (168h), TESOL (120h)</dd></div>
+          <div><dt>Specialisms</dt><dd>IELTS, TOEIC, Cambridge, Business English</dd></div>
+          <div><dt>Experience</dt><dd>5+ years online, 1-on-1</dd></div>
+          <div><dt>Lessons taught</dt><dd>4,000+ online</dd></div>
+          <div><dt>Students</dt><dd>Professionals &amp; university candidates</dd></div>
+          <div><dt>Regions</dt><dd>Europe · Asia · South America</dd></div>
+        </dl>
+        <a class="btn btn-ghost" href="#booking">Book a free 30-minute assessment class</a>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section" id="reviews">
+    <div class="wrap">
+      <header class="section-head">
+        <p class="eyebrow">Student reviews</p>
+        <h2>What students say when the result lands.</h2>
+        <p class="section-sub">
+          Scores, exam passes and the confidence to speak up — in my students' own words, from my online
+          teaching profile.
+        </p>
+      </header>
+
+      <p class="rating">
+        <span class="rating-score">4.9</span>
+        <span class="rating-stars" aria-hidden="true">★★★★★</span>
+        <span>Average rating from student reviews on my teaching platform</span>
+      </p>
+
+      <div class="reviews">
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>I've been taking lessons with Tim for the past two years, and it's been a great experience.
+            His methods are both educational and fun, so I've made real progress while enjoying the
+            process. Tim has helped me gain confidence and overcome my shyness. I highly recommend him!</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Héloïse</strong>
+            Business English · Two years of lessons
+          </figcaption>
+        </figure>
+
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>I studied with Tim for three weeks to prepare for the IELTS Academic exam. Thanks to his
+            help, I passed! He made a plan that fit my short timeline and gave me homework with helpful
+            feedback. I could see myself improve after every lesson.</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Carmen</strong>
+            IELTS Academic · Passed after three weeks
+          </figcaption>
+        </figure>
+
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>Tim is a fantastic teacher. It is only because of him that I could secure 8 points in IELTS.
+            Highly recommend if you want to improve your English.</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Srinjoy</strong>
+            IELTS · Band 8
+          </figcaption>
+        </figure>
+
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>Tim is a great teacher — he helped me get my TOEIC in four weeks. He gave me worksheets with
+            tricky exercises, and that was so helpful and perfect.</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Tom</strong>
+            TOEIC · Ready in four weeks
+          </figcaption>
+        </figure>
+
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>An excellent English tutor! Very patient, professional and encouraging, with a great way of
+            explaining things clearly. The lessons are always well structured, enjoyable and tailored to
+            my work-related needs. Highly recommended!</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Vio</strong>
+            Business English
+          </figcaption>
+        </figure>
+
+        <figure class="review">
+          <p class="review-stars" aria-hidden="true">★★★★★</p>
+          <p class="sr-only">Rated 5 out of 5</p>
+          <blockquote>
+            <p>He consistently brings engaging materials to our sessions, always in tune with my needs.
+            Even grammar, which can be dull, is made interesting by his unique approach. He's not just a
+            tutor; he provides valuable life tips too.</p>
+          </blockquote>
+          <figcaption class="review-who">
+            <strong>Julija</strong>
+            Business English
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-tint" id="faq">
+    <div class="wrap wrap-narrow">
+      <header class="section-head">
+        <p class="eyebrow">Questions</p>
+        <h2>The things people ask first.</h2>
+      </header>
+
+      <div class="faq">
+        <details>
+          <summary>Is this just conversation practice?</summary>
+          <p>No. If you want an hour of relaxed chatting, I'm genuinely not the right teacher for you and I'll say so on the call. Every session is built around a target — a band score, a presentation, an interview — with material and feedback pointed at it.</p>
+        </details>
+        <details>
+          <summary>What level do I need to start?</summary>
+          <p>Most students arrive at B1 or above: you can follow a meeting or a podcast, but you hesitate when you have to produce under pressure. Exam candidates are usually B2 or higher. If you're not sure where you are, the free assessment will tell us.</p>
+        </details>
+        <details>
+          <summary>Which exam should I take?</summary>
+          <p>It depends on what the score is for. IELTS Academic is usually the requirement for university admission and many visas; IELTS General for migration routes that ask for it; TOEIC is the common corporate benchmark for hiring and internal promotion; Cambridge FCE (B2) and CAE (C1) are widely recognised by European employers and institutions. Tell me the requirement you're being held to and I'll tell you the shortest sensible route.</p>
+        </details>
+        <details>
+          <summary>How long until I reach my target score?</summary>
+          <p>Anyone who promises a fixed jump before seeing your writing and hearing you speak is guessing. After the assessment I'll give you an honest estimate, the number of sessions it implies, and the checkpoints where we'll decide whether the plan needs changing.</p>
+        </details>
+        <details>
+          <summary>How do lessons run across time zones?</summary>
+          <p>Online, one-to-one, on video call. I teach students in Europe, Asia and South America, so sessions are scheduled around your working day rather than mine. You'll get notes, corrections and materials after each lesson.</p>
+        </details>
+        <details>
+          <summary>What if I need to move a lesson?</summary>
+          <p>Give me at least 24 hours' notice and there's no charge — we simply rebook for a time that suits you. Cancellations or moves inside 24 hours are deducted from the package, because that slot can no longer be offered to anyone else.</p>
+        </details>
+        <details>
+          <summary>What if I can't finish my package in the time frame?</summary>
+          <p>You don't lose the lessons. The 4, 8 and 14-week windows on each package are the pace I recommend, not an expiry date. If things change — a heavy month at work, a moved exam date, something at home — tell me and, with your agreement, we'll restructure the remaining hours around a new schedule. Whatever is left stays on your account until it's taught.</p>
+        </details>
+        <details>
+          <summary>Can my employer pay?</summary>
+          <p>Yes — many students are sponsored by an employer or a university department. Invoices can be issued to the organisation, and I can provide a short summary of the programme and objectives if your budget holder needs one.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta" id="contact">
+    <div class="wrap cta-inner">
+      <div class="cta-copy">
+        <p class="eyebrow eyebrow-light">Next step</p>
+        <h2>Tell me the target. I'll tell you what it takes.</h2>
+        <p>
+          Thirty minutes, free. Tell me the target — a deadline, a band score, the meeting you're dreading —
+          and I'll ask about your goals, run a short speaking and reading assessment, then send you a
+          proposed course outline.
+        </p>
+        <div class="cta-actions">
+          <a class="btn btn-light" href="#booking">Pick a time below</a>
+          <a class="btn btn-outline-light" href="mailto:hello@yourdomain.com?subject=Question%20about%20coaching">Ask a question</a>
+        </div>
+      </div>
+      <ul class="cta-details">
+        <li><span>Email</span><a href="mailto:hello@yourdomain.com">hello@yourdomain.com</a></li>
+        <li><span>Format</span>Online, one-to-one</li>
+        <li><span>Focus</span>Exams · business · interviews</li>
+        <li><span>Students</span>Europe · Asia · South America</li>
+      </ul>
+    </div>
+
+    <div class="wrap">
+      <div class="booking-card" id="booking">
+        <h3>Book your free 30-minute assessment</h3>
+        <p class="booking-note">
+          Free 30-minute assessment class, online. Times are shown in your own time zone, and you'll get a
+          confirmation email as soon as you book.
+        </p>
+        <p class="booking-alt">
+          <span>Already had your free assessment, or booking another lesson?</span>
+          <a href="https://calendly.com/timothychristien/lesson-50-minutes" target="_blank" rel="noopener">Book a 50-minute lesson</a>
+        </p>
+        <!-- Calendly inline widget -->
+        <div
+          class="calendly-inline-widget"
+          data-url="https://calendly.com/timothychristien?hide_gdpr_banner=1&amp;primary_color=2f4a3f"
+        ></div>
+        <p class="booking-fallback">
+          Calendar not loading?
+          <a href="https://calendly.com/timothychristien" target="_blank" rel="noopener">Open the 30-minute assessment calendar</a>
+          or <a href="mailto:hello@yourdomain.com?subject=Intro%20call%20%E2%80%94%20Tutor%20Tim">email me</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-inner">
+    <p>© <span id="year">2026</span> Tutor Tim · Strategic English coaching</p>
+    <nav class="footer-nav">
+      <a href="#exams">Exams</a>
+      <a href="#pricing">Prices</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#faq">FAQ</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="https://assets.calendly.com/assets/external/widget.js" async></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"edd0c47c6a254954a191049eb4eb9b16","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
