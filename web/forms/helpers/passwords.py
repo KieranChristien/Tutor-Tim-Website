@@ -1,4 +1,4 @@
-from web.forms.helpers import string_render_kw, string_validators
+from web.forms.helpers.strings import string_render_kw, string_validators
 
 # ------------------------------------------------------------------------------------------------------
 # PASSWORD VALIDATION

@@ -1,6 +1,6 @@
 from typing import Literal, Sequence
 
-from wtforms.validators import DataRequired, Length
+from wtforms.validators import DataRequired, Length, Optional
 
 from web.forms.helpers.common import (
     placeholder_render_kw,
