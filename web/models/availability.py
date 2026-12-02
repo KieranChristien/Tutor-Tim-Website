@@ -10,6 +10,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Time,
+    UniqueConstraint,
     true,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -28,6 +29,13 @@ class AvailabilityRule(db.Model):
         CheckConstraint(
             """end_time > start_time""",
             name="ck_availability_rules_maintain_time_chronology",
+        ),
+
+        UniqueConstraint(
+            "weekday",
+            "start_time",
+            "end_time",
+            name="uq_availability_rules_weekday_time_range",
         ),
     )
 
@@ -91,6 +99,7 @@ class AvailabilityException(db.Model):
     date: Mapped[dt.date] = mapped_column(
         Date(),
         nullable=False,
+        index=True,
     )
 
     start_time: Mapped[dt.time | None] = mapped_column(

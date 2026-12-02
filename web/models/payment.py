@@ -56,17 +56,41 @@ class Payment(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            "amount > 0",
+            """amount > 0""",
             name="ck_payments_positive_amount",
         ),
+        CheckConstraint(
+            f"""
+            (status = '{PaymentStatus.REFUNDED.value}' AND refunded_amount = amount)
+            OR
+            (status = '{PaymentStatus.PARTIALLY_REFUNDED.value}' AND 0 < refunded_amount < amount)
+            OR
+            (
+                status NOT IN (
+                    '{PaymentStatus.REFUNDED.value}', 
+                    '{PaymentStatus.PARTIALLY_REFUNDED.value}'
+                ) 
+                AND refunded_amount = 0
+            )
+            """,
+            name="ck_payments_refunded_amount",
+        ),
+        CheckConstraint(
+            f"""
+        status NOT IN (
+            '{PaymentStatus.SUCCEEDED.value}',
+            '{PaymentStatus.PARTIALLY_REFUNDED.value}',
+            '{PaymentStatus.REFUNDED.value}'
+        )
+        OR paid_at IS NOT NULL
+        """,
+            name="ck_payments_success_has_paid_at",
+        ),
+
         UniqueConstraint(
             "provider",
             "provider_reference",
             name="uq_payments_provider_reference",
-        ),
-        CheckConstraint(
-            "refunded_amount >= 0 AND refunded_amount <= amount",
-            name="ck_payments_refunded_amount",
         ),
     )
 
@@ -128,7 +152,7 @@ class Payment(db.Model):
     )
 
     idempotency_key: Mapped[str] = mapped_column(
-        String(100),
+        String(120),
         nullable=False,
         unique=True,
     )
