@@ -18,6 +18,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -319,6 +320,30 @@ class CreditTransaction(db.Model):
             "transaction_type",
             name="uq_credit_transactions_lesson_type",
         ),
+
+        Index(
+            "uq_credit_transactions_one_package_purchase",
+            "student_package_id",
+            unique=True,
+            postgresql_where=text(
+                "transaction_type = 'purchase_package'"
+            ),
+            sqlite_where=text(
+                "transaction_type = 'purchase_package'"
+            ),
+        ),
+
+        Index(
+            "uq_credit_transactions_one_package_refund",
+            "student_package_id",
+            unique=True,
+            postgresql_where=text(
+                "transaction_type = 'refund_package'"
+            ),
+            sqlite_where=text(
+                "transaction_type = 'refund_package'"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -389,31 +414,3 @@ class CreditTransaction(db.Model):
     lesson: Mapped["Lesson | None"] = relationship(
         back_populates="credit_transactions",
     )
-
-Index(
-    "uq_credit_transactions_one_package_purchase",
-    CreditTransaction.student_package_id,
-    unique=True,
-    postgresql_where=(
-            CreditTransaction.transaction_type
-            == CreditTransactionType.PURCHASE_PACKAGE
-    ),
-    sqlite_where=(
-            CreditTransaction.transaction_type
-            == CreditTransactionType.PURCHASE_PACKAGE
-    ),
-)
-
-Index(
-    "uq_credit_transactions_one_package_refund",
-    CreditTransaction.student_package_id,
-    unique=True,
-    postgresql_where=(
-        CreditTransaction.transaction_type
-        == CreditTransactionType.REFUND_PACKAGE
-    ),
-    sqlite_where=(
-        CreditTransaction.transaction_type
-        == CreditTransactionType.REFUND_PACKAGE
-    ),
-)

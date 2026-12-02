@@ -160,7 +160,7 @@ class ReviewEligibility(db.Model):
         ),
         CheckConstraint(
             """
-            revoked_at IS NULL OR revoked_at > granted_at
+            revoked_at IS NULL OR revoked_at >= granted_at
             """,
             name="ck_review_revocation_chronology_consistency",
         ),
@@ -192,8 +192,6 @@ class ReviewEligibility(db.Model):
     granted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
-        default=func.now(),
-        server_default=func.now(),
     )
 
     revoked_at: Mapped[datetime | None] = mapped_column(
@@ -218,7 +216,7 @@ class ReviewEligibility(db.Model):
     )
 
     # One granted_by to many review eligibility
-    granted_by: Mapped["User"] = relationship(
+    granted_by: Mapped["User | None"] = relationship(
         foreign_keys=[granted_by_id],
         back_populates="granted_review_eligibility",
     )
