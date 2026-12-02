@@ -67,6 +67,12 @@ class Review(db.Model):
         unique=True,
     )
 
+    moderated_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
     rating: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -79,14 +85,9 @@ class Review(db.Model):
 
     moderation_status: Mapped[ModerationStatus] = mapped_column(
         nullable=False,
+        index=True,
         default=ModerationStatus.PENDING,
         server_default=ModerationStatus.PENDING.value,
-    )
-
-    moderated_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=True,
-        index=True,
     )
 
     submitted_at: Mapped[datetime] = mapped_column(
@@ -119,4 +120,111 @@ class Review(db.Model):
     moderated_by: Mapped["User | None"] = relationship(
         foreign_keys=[moderated_by_id],
         back_populates="moderated_reviews",
+    )
+
+
+class ReviewEligibility(db.Model):
+    __tablename__ = "review_eligibility"
+
+    __table_args__ = (
+        CheckConstraint(
+            """
+            (
+                granted_by_id IS NULL
+                AND granted_at IS NULL
+                AND grant_reason IS NULL
+            )
+            OR
+            (
+                granted_by_id IS NOT NULL
+                AND granted_at IS NOT NULL
+            )
+            """,
+            name="ck_review_eligibility_grant_consistency",
+        ),
+        CheckConstraint(
+            """
+            (
+                revoked_by_id IS NULL
+                AND revoked_at IS NULL
+                AND revocation_reason IS NULL
+            )
+            OR
+            (
+                revoked_by_id IS NOT NULL
+                AND revoked_at IS NOT NULL
+                AND granted_at IS NOT NULL
+            )
+            """,
+            name="ck_review_eligibility_revocation_consistency",
+        ),
+        CheckConstraint(
+            """
+            revoked_at IS NULL OR revoked_at > granted_at
+            """,
+            name="ck_review_revocation_chronology_consistency",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        unique=True,
+    )
+
+    granted_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
+    revoked_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
+    granted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    grant_reason: Mapped[str | None] = mapped_column(
+        String(1000),
+        nullable=True,
+    )
+
+    revocation_reason: Mapped[str | None] = mapped_column(
+        String(1000),
+        nullable=True,
+    )
+
+    # One student to one review eligibility
+    student: Mapped["User"] = relationship(
+        foreign_keys=[student_id],
+        back_populates="review_eligibility",
+    )
+
+    # One granted_by to many review eligibility
+    granted_by: Mapped["User"] = relationship(
+        foreign_keys=[granted_by_id],
+        back_populates="granted_review_eligibility",
+    )
+
+    # One revoked_by to many review eligibility
+    revoked_by: Mapped["User | None"] = relationship(
+        foreign_keys=[revoked_by_id],
+        back_populates="revoked_review_eligibility",
     )

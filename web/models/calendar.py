@@ -12,6 +12,7 @@ from sqlalchemy import (
     JSON,
     String,
     Text,
+    UniqueConstraint,
     func,
     true,
 )
@@ -32,6 +33,13 @@ class CalendarConnection(db.Model):
         CheckConstraint(
             """last_synced_at IS NULL OR last_synced_at >= connected_at""",
             name="ck_calendar_connection_sync_chronology",
+        ),
+
+        UniqueConstraint(
+            "provider",
+            "google_account_email",
+            "google_calendar_id",
+            name="uq_calendar_connection_provider_account_calendar",
         ),
     )
 

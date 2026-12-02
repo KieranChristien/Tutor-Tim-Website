@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -312,6 +313,7 @@ class CreditTransaction(db.Model):
             """,
             name="ck_credit_transactions_created_by_reference",
         ),
+
         UniqueConstraint(
             "lesson_id",
             "transaction_type",
@@ -343,7 +345,7 @@ class CreditTransaction(db.Model):
     )
 
     idempotency_key: Mapped[str] = mapped_column(
-        String(100),
+        String(120),
         nullable=False,
         unique=True,
     )
@@ -387,3 +389,31 @@ class CreditTransaction(db.Model):
     lesson: Mapped["Lesson | None"] = relationship(
         back_populates="credit_transactions",
     )
+
+Index(
+    "uq_credit_transactions_one_package_purchase",
+    CreditTransaction.student_package_id,
+    unique=True,
+    postgresql_where=(
+            CreditTransaction.transaction_type
+            == CreditTransactionType.PURCHASE_PACKAGE
+    ),
+    sqlite_where=(
+            CreditTransaction.transaction_type
+            == CreditTransactionType.PURCHASE_PACKAGE
+    ),
+)
+
+Index(
+    "uq_credit_transactions_one_package_refund",
+    CreditTransaction.student_package_id,
+    unique=True,
+    postgresql_where=(
+        CreditTransaction.transaction_type
+        == CreditTransactionType.REFUND_PACKAGE
+    ),
+    sqlite_where=(
+        CreditTransaction.transaction_type
+        == CreditTransactionType.REFUND_PACKAGE
+    ),
+)

@@ -44,10 +44,6 @@ class Notification(db.Model):
             "attempts >= 0",
             name="ck_notifications_attempts",
         ),
-        UniqueConstraint(
-            "idempotency_key",
-            name="uq_notifications_idempotency_key",
-        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -89,6 +85,7 @@ class Notification(db.Model):
     idempotency_key: Mapped[str] = mapped_column(
         String(120),
         nullable=False,
+        unique=True,
     )
 
     attempts: Mapped[int] = mapped_column(

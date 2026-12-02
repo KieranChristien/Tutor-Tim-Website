@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tutor Tim | Privacy Policy</title>
+    <meta name="description"
+          content="How Tutor Tim handles personal information when you visit the website, contact the tutor or book a lesson.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap"
+          rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+    <div class="wrap header-inner">
+        <a class="brand" href="{{ url_for('main.home') }}#top">
+            <span class="brand-mark">TT</span>
+            <span class="brand-text">Tutor Tim<em>Strategic English coaching</em></span>
+        </a>
+        <button class="nav-toggle" aria-expanded="false" aria-controls="primary-nav">
+            <span class="nav-toggle-bars" aria-hidden="true"></span>
+            <span class="sr-only">Menu</span>
+        </button>
+        <nav class="nav" id="primary-nav">
+            <a class="btn btn-small" href="{{ url_for('main.home') }}#contact">Contact Me</a>
+        </nav>
+    </div>
+</header>
+
+<main class="section">
+    <div class="wrap wrap-narrow">
+        <p class="eyebrow">Your information</p>
+        <h1>Privacy Policy</h1>
+        <p class="section-sub">Last updated: 1 December 2026</p>
+
+        <div class="policy">
+
+            <h3>1. Who I am</h3>
+            <p>
+                Tutor Tim is an independently operated English tutoring service
+                run by Timothy James Christien.
+            </p>
+            <p>
+                For privacy-related questions, you can contact me at
+                <a href="mailto:timothychristien@gmail.com">
+                    timothychristien@gmail.com
+                </a>.
+            </p>
+
+            <h3>2. Information I collect</h3>
+            <p>
+                I may receive personal information when you contact me by email
+                or book a lesson. This can include your name, email address,
+                contact details, learning goals and any information you choose
+                to include in your message or booking.
+            </p>
+            <p>
+                When you visit this website, certain third-party services may
+                also receive technical information associated with your visit.
+                For example, Google Fonts is used to load the website's fonts.
+            </p>
+
+            <h3>3. How I use your information</h3>
+            <p>
+                Your information is used to respond to enquiries, understand
+                your learning needs, arrange bookings, provide tutoring
+                services and communicate with you about lessons.
+            </p>
+            <p>
+                Providing information is voluntary when contacting me.
+                However, certain details are required by the booking service
+                to arrange an appointment. Without the necessary information,
+                I may not be able to respond to your enquiry or confirm a booking.
+            </p>
+
+            <h3>4. Third-party services</h3>
+            <p>
+                This website uses Calendly to provide its booking calendar.
+                Information submitted through the booking calendar is processed
+                by Calendly to arrange and manage appointments.
+                Please also refer to
+                <a href="https://calendly.com/legal/privacy-notice"
+                   target="_blank" rel="noopener noreferrer">
+                    Calendly's Privacy Notice
+                </a>.
+            </p>
+            <p>
+                Google Fonts is used to display the website's typography.
+                Loading these fonts involves a request to Google's servers,
+                which may receive technical information such as your IP address.
+            </p>
+            <p>
+                Cloudflare Web Analytics is used to understand general website
+                traffic and performance. Cloudflare states that this service
+                does not collect or use visitors' personal data.
+            </p>
+            <p>
+                These service providers may process information in countries
+                outside South Africa, depending on their infrastructure and
+                operations.
+            </p>
+
+            <h3>5. Retention and security</h3>
+            <p>
+                Personal information is retained only for as long as reasonably
+                necessary to respond to enquiries, provide tutoring services
+                and meet applicable legal obligations.
+            </p>
+            <p>
+                Reasonable steps are taken to protect personal information
+                against unauthorised access, loss or misuse.
+            </p>
+
+            <h3>6. Your privacy rights</h3>
+            <p>
+                Subject to applicable law, you may request access to your
+                personal information, ask for incorrect information to be
+                corrected or request deletion where appropriate. You may also
+                object to certain processing or withdraw consent where
+                processing is based on consent.
+            </p>
+            <p>
+                To make a privacy-related request, contact me at
+                <a href="mailto:timothychristien@gmail.com">
+                    timothychristien@gmail.com
+                </a>.
+            </p>
+            <p>
+                You may also lodge a complaint with the South African
+                Information Regulator:
+                <a href="https://inforegulator.org.za/contact-us/"
+                   target="_blank" rel="noopener noreferrer">
+                    Information Regulator contact details
+                </a>.
+            </p>
+
+        </div>
+
+        <p class="pricing-cta">
+            <a class="btn" href="{{ url_for('main.home') }}">
+                Back to Tutor Tim
+            </a>
+        </p>
+    </div>
+</main>
+
+<footer class="site-footer">
+    <div class="wrap footer-inner">
+        <p>© <span id="year">2026</span> Tutor Tim · Strategic English coaching</p>
+        <nav class="footer-nav">
+            <a href="#exams">Exams</a>
+            <a href="#pricing">Prices</a>
+            <a href="#reviews">Reviews</a>
+            <a href="#faq">FAQ</a>
+            <a href="#contact">Contact</a>
+            <a href="{{ url_for('main.privacy') }}">Privacy Policy</a>
+        </nav>
+    </div>
+</footer>
+
+<script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

@@ -16,6 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from web import db
+from web.models.review import ReviewEligibility
 
 if TYPE_CHECKING:
     from web.models.auth import AuthToken
@@ -155,6 +156,25 @@ class User(db.Model):
         foreign_keys="Review.moderated_by_id",
         back_populates="moderated_by",
         order_by="Review.moderated_at",
+    )
+
+    # One review eligibility to one student
+    review_eligibility: Mapped["ReviewEligibility | None"] = relationship(
+        foreign_keys="ReviewEligibility.student_id",
+        back_populates="student",
+        uselist=False,
+    )
+
+    # One review eligibility to one student
+    granted_review_eligibility: Mapped[list["ReviewEligibility"]] = relationship(
+        foreign_keys="ReviewEligibility.granted_by_id",
+        back_populates="granted_by",
+    )
+
+    # One review eligibility to one student
+    revoked_review_eligibility: Mapped[list["ReviewEligibility"]] = relationship(
+        foreign_keys="ReviewEligibility.revoked_by_id",
+        back_populates="revoked_by",
     )
 
     auth_tokens: Mapped[list["AuthToken"]] = relationship(
