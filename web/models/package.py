@@ -14,6 +14,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     false,
     func,
 )
@@ -142,10 +143,28 @@ class StudentPackage(db.Model):
             "credits_remaining >= 0",
             name="ck_student_packages_nonnegative_credits",
         ),
-
         CheckConstraint(
             "credits_remaining <= credits_granted",
             name="ck_student_packages_credits_within_limit",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                status = '{StudentPackageStatus.ACTIVE.value}'
+                AND credits_remaining > 0
+            )
+            OR
+            (
+                status = '{StudentPackageStatus.EXHAUSTED.value}'
+                AND credits_remaining = 0
+            )
+            OR
+            (
+                status IN ('{StudentPackageStatus.PENDING_PAYMENT.value}', '{StudentPackageStatus.REFUNDED.value}')
+                AND credits_remaining = 0
+            )
+            """,
+            name="ck_student_packages_status_balance",
         ),
     )
 
@@ -292,6 +311,11 @@ class CreditTransaction(db.Model):
             )
             """,
             name="ck_credit_transactions_created_by_reference",
+        ),
+        UniqueConstraint(
+            "lesson_id",
+            "transaction_type",
+            name="uq_credit_transactions_lesson_type",
         ),
     )
 
