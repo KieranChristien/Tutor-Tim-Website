@@ -101,6 +101,13 @@ class Payment(db.Model):
         nullable=False,
     )
 
+    refunded_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+        server_default="0.00",
+    )
+
     currency: Mapped[str] = mapped_column(
         String(3),
         nullable=False,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,6 +15,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from web import db
+
+if TYPE_CHECKING:
+    from web.models.user import User
 
 
 class AuthTokenPurpose(StrEnum):
@@ -32,6 +36,10 @@ class AuthToken(db.Model):
             "expires_at > created_at",
             name="ck_auth_tokens_expiry",
         ),
+        CheckConstraint(
+            "used_at IS NULL OR revoked_at IS NULL",
+            name="ck_auth_tokens_not_used_and_revoked",
+        )
     )
 
     id: Mapped[int] = mapped_column(
