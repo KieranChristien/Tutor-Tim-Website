@@ -1,0 +1,339 @@
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    true,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from web import db
+
+if TYPE_CHECKING:
+    from web.models.calendar import CalendarConnection
+    from web.models.package import CreditTransaction, StudentPackage, Package
+    from web.models.user import User
+
+
+class LessonStatus(StrEnum):
+    BOOKED = "booked"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    NO_SHOW = "no_show"
+
+
+class CalendarSyncStatus(StrEnum):
+    PENDING = "pending"
+    SYNCED = "synced"
+    FAILED = "failed"
+
+
+class LessonHistoryType(StrEnum):
+    BOOKED = "booked"
+    RESCHEDULED = "rescheduled"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
+    NO_SHOW = "no_show"
+    STATUS_CHANGED = "status_changed"
+    CALENDAR_SYNC_FAILED = "calendar_sync_failed"
+
+
+class Lesson(db.Model):
+    __tablename__ = "lessons"
+
+    __table_args__ = (
+        CheckConstraint(
+            """end_at > start_at""",
+            name="ck_lessons_maintain_time_chronology",
+        ),
+        CheckConstraint(
+            """updated_at >= created_at""",
+            name="ck_lessons_maintain_update_chronology",
+        ),
+        CheckConstraint(
+            f"""
+            (status = '{LessonStatus.CANCELLED.value}' AND cancelled_at IS NOT NULL)
+            OR
+            (status <> '{LessonStatus.CANCELLED.value}' AND cancelled_at IS NULL)
+            """,
+            name="ck_lessons_cancellation_timestamp",
+        ),
+        CheckConstraint(
+            """
+            (calendar_connection_id IS NULL AND google_event_id IS NULL)
+            OR
+            (calendar_connection_id IS NOT NULL AND google_event_id IS NOT NULL)
+            """,
+            name="ck_lessons_calendar_reference",
+        ),
+
+        CheckConstraint(
+            f"""
+            calendar_sync_status <> '{CalendarSyncStatus.SYNCED.value}'
+            OR (
+                calendar_connection_id IS NOT NULL
+                AND google_event_id IS NOT NULL
+            )
+            """,
+            name="ck_lessons_synced_has_calendar_event",
+        ),
+
+        UniqueConstraint(
+            "calendar_connection_id",
+            "google_event_id",
+            name="uq_lessons_calendar_connection_event",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    student_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+
+    created_by_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
+
+    lesson_type_id: Mapped[int] = mapped_column(
+        ForeignKey("lesson_types.id"),
+        nullable=False,
+        index=True,
+    )
+
+    calendar_connection_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendar_connections.id"),
+        nullable=True,
+        index=True,
+    )
+
+    start_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    end_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    status: Mapped[LessonStatus] = mapped_column(
+        nullable=False,
+    )
+
+    internal_notes: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    google_event_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    calendar_sync_status: Mapped[CalendarSyncStatus] = mapped_column(
+        nullable=False,
+        default=CalendarSyncStatus.PENDING,
+        server_default=CalendarSyncStatus.PENDING.value,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    student: Mapped["User"] = relationship(
+        foreign_keys=[student_id],
+        back_populates="lessons",
+    )
+
+    created_by: Mapped["User"] = relationship(
+        foreign_keys=[created_by_id],
+        back_populates="created_lessons",
+    )
+
+    # Many transactions to one lesson
+    credit_transactions: Mapped[list["CreditTransaction"]] = relationship(
+        back_populates="lesson",
+        order_by="CreditTransaction.id",
+    )
+
+    # One lesson type to many lessons
+    lesson_type: Mapped["LessonType"] = relationship(
+        back_populates="lessons",
+    )
+
+    calendar_connection: Mapped["CalendarConnection | None"] = relationship(
+        back_populates="lessons",
+    )
+
+
+class LessonType(db.Model):
+    __tablename__ = "lesson_types"
+
+    __table_args__ = (
+        CheckConstraint(
+            """duration_minutes > 0""",
+            name="ck_lesson_types_duration_minutes",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(250),
+        nullable=False,
+        unique=True,
+    )
+
+    description: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    duration_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=true(),
+    )
+
+    # Many lessons to one lesson type
+    lessons: Mapped[list["Lesson"]] = relationship(
+        back_populates="lesson_type",
+        order_by="Lesson.id",
+    )
+
+    # Many packages to one lesson type
+    packages: Mapped[list["Package"]] = relationship(
+        back_populates="lesson_type",
+        order_by="Package.id",
+    )
+
+    # Many packages to one lesson type
+    student_packages: Mapped[list["StudentPackage"]] = relationship(
+        back_populates="lesson_type",
+        order_by="StudentPackage.id",
+    )
+
+    history: Mapped[list["LessonHistory"]] = relationship(
+        back_populates="lesson",
+        order_by="LessonHistory.created_at",
+    )
+
+
+class LessonHistory(db.Model):
+    __tablename__ = "lesson_history"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    lesson_id: Mapped[int] = mapped_column(
+        ForeignKey("lessons.id"),
+        nullable=False,
+        index=True,
+    )
+
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
+    event_type: Mapped[LessonHistoryType] = mapped_column(
+        nullable=False,
+    )
+
+    old_start_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    old_end_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    new_start_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    new_end_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    old_status: Mapped[LessonStatus | None] = mapped_column(
+        nullable=True,
+    )
+
+    new_status: Mapped[LessonStatus | None] = mapped_column(
+        nullable=True,
+    )
+
+    reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    details: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    lesson: Mapped["Lesson"] = relationship(
+        back_populates="history",
+    )
+
+    actor: Mapped["User | None"] = relationship()
