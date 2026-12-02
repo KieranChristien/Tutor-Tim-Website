@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from web import db
+
+if TYPE_CHECKING:
+    from web.models.user import User
+
+
+class AuditActorType(StrEnum):
+    USER = "user"
+    SYSTEM = "system"
+    PAYMENT_PROVIDER = "payment_provider"
+
+
+class AuditLog(db.Model):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
+
+    actor_type: Mapped[AuditActorType] = mapped_column(
+        nullable=False,
+    )
+
+    action: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    entity_type: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    entity_id: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    old_values: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    new_values: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    metadata_: Mapped[dict | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
+
+    ip_address: Mapped[str | None] = mapped_column(
+        String(45),
+        nullable=True,
+    )
+
+    user_agent: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    actor: Mapped["User | None"] = relationship()
