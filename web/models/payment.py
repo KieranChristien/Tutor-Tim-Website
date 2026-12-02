@@ -64,6 +64,10 @@ class Payment(db.Model):
             "provider_reference",
             name="uq_payments_provider_reference",
         ),
+        CheckConstraint(
+            "refunded_amount >= 0 AND refunded_amount <= amount",
+            name="ck_payments_refunded_amount",
+        ),
     )
 
     id: Mapped[int] = mapped_column(

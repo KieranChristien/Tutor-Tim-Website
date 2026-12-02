@@ -1,7 +1,7 @@
 from sqlalchemy import case, select, update
 
 from web import db
-from web.models.lesson import Lesson
+from web.models.lesson import Lesson, LessonStatus
 from web.models.package import (
     CreditTransaction,
     CreditTransactionType,
@@ -193,6 +193,16 @@ def deduct_credit(
                 "A student can only initiate their own transactions."
             )
 
+    if lesson.id is None:
+        raise ValueError(
+            "The lesson must be saved before deducting credits."
+        )
+
+    if bool(lesson.status != LessonStatus.BOOKED):
+        raise ValueError(
+            "Credits can only be deducted for booked lessons."
+        )
+
     # An identical retry must not deduct another credit.
     existing = _find_existing_transaction(
         idempotency_key=idempotency_key,
@@ -207,7 +217,7 @@ def deduct_credit(
     if existing is not None:
         return existing
 
-    if package.credits_remaining < 1:
+    if bool(package.status == StudentPackageStatus.EXHAUSTED):
         raise InsufficientCreditsError(
             "This package has no remaining credits."
         )
@@ -215,6 +225,11 @@ def deduct_credit(
     if bool(package.status != StudentPackageStatus.ACTIVE):
         raise PackageNotAvailableError(
             "This package is not currently active."
+        )
+
+    if package.credits_remaining < 1:
+        raise InsufficientCreditsError(
+            "This package has no remaining credits."
         )
 
     # The WHERE clause makes the deduction atomic.
