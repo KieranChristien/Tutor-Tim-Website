@@ -150,6 +150,8 @@ def create_app() -> Flask:
     migrate.init_app(app, db)
     limiter.init_app(app)
 
+    import web.models  # noqa: F401
+
     # --------------------------------------------------
     # Register blueprints
     # --------------------------------------------------

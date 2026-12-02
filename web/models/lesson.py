@@ -10,6 +10,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -200,6 +201,11 @@ class Lesson(db.Model):
         back_populates="lessons",
     )
 
+    history: Mapped[list["LessonHistory"]] = relationship(
+        back_populates="lesson",
+        order_by="LessonHistory.created_at",
+    )
+
 
 class LessonType(db.Model):
     __tablename__ = "lesson_types"
@@ -255,11 +261,6 @@ class LessonType(db.Model):
     student_packages: Mapped[list["StudentPackage"]] = relationship(
         back_populates="lesson_type",
         order_by="StudentPackage.id",
-    )
-
-    history: Mapped[list["LessonHistory"]] = relationship(
-        back_populates="lesson",
-        order_by="LessonHistory.created_at",
     )
 
 

@@ -275,22 +275,22 @@ class CreditTransaction(db.Model):
         ),
         CheckConstraint(
             f"""
-        (
-            transaction_type IN (
-                '{TransactionSource.ADMIN.value}',
-                '{TransactionSource.STUDENT.value}'
+            (
+                source IN (
+                    '{TransactionSource.ADMIN.value}',
+                    '{TransactionSource.STUDENT.value}'
+                )
+                AND created_by_id IS NOT NULL
             )
-            AND created_by_id IS NOT NULL
-        )
-        OR
-        (
-            transaction_type IN (
-                '{TransactionSource.PAYMENT_PROVIDER.value}',
-                '{TransactionSource.SYSTEM.value}'
+            OR
+            (
+                source IN (
+                    '{TransactionSource.SYSTEM.value}',
+                    '{TransactionSource.PAYMENT_PROVIDER.value}'
+                )
+                AND created_by_id IS NULL
             )
-            AND created_by_id IS NULL
-        )
-        """,
+            """,
             name="ck_credit_transactions_created_by_reference",
         ),
     )
