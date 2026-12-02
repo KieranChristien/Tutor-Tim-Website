@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     true,
 )
@@ -159,6 +160,18 @@ class Lesson(db.Model):
         nullable=False,
         default=CalendarSyncStatus.PENDING,
         server_default=CalendarSyncStatus.PENDING.value,
+    )
+
+    credit_refund_eligible: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
+    credit_refund_decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(

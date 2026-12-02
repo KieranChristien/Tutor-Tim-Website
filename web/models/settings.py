@@ -33,8 +33,8 @@ class TutorSetting(db.Model):
             name="ck_tutor_settings_maximum_advance_days",
         ),
         CheckConstraint(
-            """cancellation_notice_hours >= 0""",
-            name="ck_tutor_settings_cancellation_notice_hours",
+            """credit_refund_notice_hours >= 0""",
+            name="ck_tutor_settings_credit_refund_notice_hours",
         ),
         CheckConstraint(
             """updated_at >= created_at""",
@@ -63,7 +63,7 @@ class TutorSetting(db.Model):
         nullable=False,
     )
 
-    cancellation_notice_hours: Mapped[int] = mapped_column(
+    credit_refund_notice_hours: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
     )
