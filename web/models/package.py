@@ -45,7 +45,7 @@ class CreditTransactionType(StrEnum):
     MANUAL = "manual"
 
 
-class TransactionSource(StrEnum):
+class CreditTransactionSource(StrEnum):
     STUDENT = "student"
     ADMIN = "admin"
     SYSTEM = "system"
@@ -151,6 +151,17 @@ class StudentPackage(db.Model):
         ),
         CheckConstraint(
             f"""
+            status IN (
+                '{StudentPackageStatus.ACTIVE.value}',
+                '{StudentPackageStatus.EXHAUSTED.value}',
+                '{StudentPackageStatus.PENDING_PAYMENT.value}',
+                '{StudentPackageStatus.REFUNDED.value}'
+            )
+            """,
+            name="ck_student_packages_valid_status",
+        ),
+        CheckConstraint(
+            f"""
             (
                 status = '{StudentPackageStatus.ACTIVE.value}'
                 AND credits_remaining > 0
@@ -162,11 +173,18 @@ class StudentPackage(db.Model):
             )
             OR
             (
-                status IN ('{StudentPackageStatus.PENDING_PAYMENT.value}', '{StudentPackageStatus.REFUNDED.value}')
+                status IN (
+                    '{StudentPackageStatus.PENDING_PAYMENT.value}',
+                    '{StudentPackageStatus.REFUNDED.value}'
+                )
                 AND credits_remaining = 0
             )
             """,
             name="ck_student_packages_status_balance",
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="ck_student_packages_currency_format",
         ),
     )
 
@@ -259,20 +277,36 @@ class CreditTransaction(db.Model):
             """amount <> 0""",
             name="ck_credit_transactions_nonzero_amount",
         ),
+
+        # Enforce the permitted credit direction for each operation.
         CheckConstraint(
             f"""
-            (transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}' AND amount > 0)
+            (
+                transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}' 
+                AND amount > 0
+            )
             OR
-            (transaction_type = '{CreditTransactionType.BOOK_LESSON.value}' AND amount < 0)
+            (
+                transaction_type = '{CreditTransactionType.BOOK_LESSON.value}' 
+                AND amount = -1
+            )
             OR
-            (transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}' AND amount < 0)
+            (
+                transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}' 
+                AND amount < 0
+            )
             OR
-            (transaction_type = '{CreditTransactionType.REFUND_LESSON.value}' AND amount > 0)
+            (
+                transaction_type = '{CreditTransactionType.REFUND_LESSON.value}' 
+                AND amount = 1
+            )
             OR
-            (transaction_type = '{CreditTransactionType.MANUAL.value}')
+            transaction_type = '{CreditTransactionType.MANUAL.value}'
             """,
             name="ck_credit_transactions_type",
         ),
+
+        # Enforce which references each transaction type requires.
         CheckConstraint(
             f"""
         (
@@ -281,6 +315,12 @@ class CreditTransaction(db.Model):
                 '{CreditTransactionType.REFUND_LESSON.value}'
             )
             AND lesson_id IS NOT NULL
+            AND payment_id IS NULL
+            AND source IN (
+                '{CreditTransactionSource.STUDENT.value}',
+                '{CreditTransactionSource.ADMIN.value}',
+                '{CreditTransactionSource.SYSTEM.value}',
+            )
         )
         OR
         (
@@ -289,25 +329,35 @@ class CreditTransaction(db.Model):
                 '{CreditTransactionType.REFUND_PACKAGE.value}'
             )
             AND lesson_id IS NULL
+            AND payment_id IS NOT NULL
+            AND source = '{CreditTransactionSource.PAYMENT_PROVIDER.value}'
         )
-        OR transaction_type = '{CreditTransactionType.MANUAL.value}'
+        OR 
+        (
+            transaction_type = '{CreditTransactionType.MANUAL.value}'
+            AND lesson_id IS NULL
+            AND payment_id IS NULL
+            AND source = '{CreditTransactionSource.ADMIN.value}'
+        )
         """,
-            name="ck_credit_transactions_lesson_reference",
+            name="ck_credit_transactions_references",
         ),
+
+        # Validate who is allowed to create the transaction.
         CheckConstraint(
             f"""
             (
                 source IN (
-                    '{TransactionSource.ADMIN.value}',
-                    '{TransactionSource.STUDENT.value}'
+                    '{CreditTransactionSource.ADMIN.value}',
+                    '{CreditTransactionSource.STUDENT.value}'
                 )
                 AND created_by_id IS NOT NULL
             )
             OR
             (
                 source IN (
-                    '{TransactionSource.SYSTEM.value}',
-                    '{TransactionSource.PAYMENT_PROVIDER.value}'
+                    '{CreditTransactionSource.SYSTEM.value}',
+                    '{CreditTransactionSource.PAYMENT_PROVIDER.value}'
                 )
                 AND created_by_id IS NULL
             )
@@ -315,33 +365,43 @@ class CreditTransaction(db.Model):
             name="ck_credit_transactions_created_by_reference",
         ),
 
+        # One booking and one refund at most per lesson.
         UniqueConstraint(
             "lesson_id",
             "transaction_type",
             name="uq_credit_transactions_lesson_type",
         ),
 
+        # One purchase/refund operation of each type per payment.
+        UniqueConstraint(
+            "payment_id",
+            "transaction_type",
+            name="uq_credit_transactions_payment_type",
+        ),
+
+        # One initial package purchase.
         Index(
             "uq_credit_transactions_one_package_purchase",
             "student_package_id",
             unique=True,
             postgresql_where=text(
-                "transaction_type = 'purchase_package'"
+                f"transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}'"
             ),
             sqlite_where=text(
-                "transaction_type = 'purchase_package'"
+                f"transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}'"
             ),
         ),
 
+        # One package refund.
         Index(
             "uq_credit_transactions_one_package_refund",
             "student_package_id",
             unique=True,
             postgresql_where=text(
-                "transaction_type = 'refund_package'"
+                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'"
             ),
             sqlite_where=text(
-                "transaction_type = 'refund_package'"
+                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'"
             ),
         ),
     )
@@ -369,6 +429,12 @@ class CreditTransaction(db.Model):
         index=True,
     )
 
+    payment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payments.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+
     idempotency_key: Mapped[str] = mapped_column(
         String(120),
         nullable=False,
@@ -380,7 +446,7 @@ class CreditTransaction(db.Model):
         nullable=False,
     )
 
-    source: Mapped[TransactionSource] = mapped_column(
+    source: Mapped[CreditTransactionSource] = mapped_column(
         nullable=False,
     )
 
@@ -402,6 +468,11 @@ class CreditTransaction(db.Model):
 
     # One student package to many transactions
     student_package: Mapped["StudentPackage"] = relationship(
+        back_populates="credit_transactions",
+    )
+
+    # Many credit transactions to one payment
+    payment: Mapped["Payment | None"] = relationship(
         back_populates="credit_transactions",
     )
 

@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from web import db
 
 if TYPE_CHECKING:
-    from web.models.package import StudentPackage
+    from web.models.package import CreditTransaction, StudentPackage
     from web.models.user import User
 
 
@@ -60,31 +60,58 @@ class Payment(db.Model):
             name="ck_payments_positive_amount",
         ),
         CheckConstraint(
-            f"""
-            (status = '{PaymentStatus.REFUNDED.value}' AND refunded_amount = amount)
-            OR
-            (status = '{PaymentStatus.PARTIALLY_REFUNDED.value}' AND 0 < refunded_amount < amount)
-            OR
-            (
-                status NOT IN (
-                    '{PaymentStatus.REFUNDED.value}', 
-                    '{PaymentStatus.PARTIALLY_REFUNDED.value}'
-                ) 
-                AND refunded_amount = 0
-            )
-            """,
-            name="ck_payments_refunded_amount",
+            "refunded_amount >= 0 AND refunded_amount <= amount",
+            name="ck_payments_refunded_amount_range",
         ),
         CheckConstraint(
             f"""
-        status NOT IN (
-            '{PaymentStatus.SUCCEEDED.value}',
-            '{PaymentStatus.PARTIALLY_REFUNDED.value}',
-            '{PaymentStatus.REFUNDED.value}'
-        )
-        OR paid_at IS NOT NULL
-        """,
-            name="ck_payments_success_has_paid_at",
+            (
+                status = '{PaymentStatus.REFUNDED.value}'
+                AND refunded_amount = amount
+            )
+            OR
+            (
+                status = '{PaymentStatus.PARTIALLY_REFUNDED.value}'
+                AND refunded_amount > 0
+                AND refunded_amount < amount
+            )
+            OR
+            (
+                status NOT IN (
+                    '{PaymentStatus.REFUNDED.value}',
+                    '{PaymentStatus.PARTIALLY_REFUNDED.value}'
+                )
+                AND refunded_amount = 0
+            )
+            """,
+            name="ck_payments_refund_status",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                status IN (
+                    '{PaymentStatus.SUCCEEDED.value}',
+                    '{PaymentStatus.PARTIALLY_REFUNDED.value}',
+                    '{PaymentStatus.REFUNDED.value}'
+                )
+                AND paid_at IS NOT NULL
+            )
+            OR
+            (
+                status IN (
+                    '{PaymentStatus.PENDING.value}',
+                    '{PaymentStatus.PROCESSING.value}',
+                    '{PaymentStatus.FAILED.value}',
+                    '{PaymentStatus.CANCELLED.value}'
+                )
+                AND paid_at IS NULL
+            )
+            """,
+            name="ck_payments_paid_at_status",
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="ck_payments_currency_format",
         ),
 
         UniqueConstraint(
@@ -187,6 +214,13 @@ class Payment(db.Model):
     )
 
     created_by: Mapped["User | None"] = relationship()
+
+    # One payment to many credit transactions
+    credit_transactions: Mapped[list["CreditTransaction"]] = relationship(
+        foreign_keys="CreditTransaction.payment_id",
+        back_populates="payment",
+        order_by="CreditTransaction.id",
+    )
 
 
 class PaymentWebhookEvent(db.Model):
