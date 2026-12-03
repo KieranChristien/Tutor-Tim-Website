@@ -1,6 +1,6 @@
-
 from __future__ import annotations
 
+from decimal import Decimal
 from enum import StrEnum
 from typing import TypeVar
 
@@ -11,15 +11,20 @@ from web import db
 from web.models.lesson import Lesson, LessonStatus
 from web.models.package import (
     CreditTransaction,
+    CreditTransactionSource,
     CreditTransactionType,
     StudentPackage,
     StudentPackageStatus,
-    TransactionSource,
 )
+from web.models.payment import Payment, PaymentStatus
 from web.models.user import User, UserRole
 
-
 EnumT = TypeVar("EnumT", bound=StrEnum)
+
+
+# ---------------------------------------------------------------------------
+# Exceptions
+# ---------------------------------------------------------------------------
 
 
 class CreditError(Exception):
@@ -54,21 +59,26 @@ class DuplicateCreditOperationError(CreditError):
     """Raised when the same logical credit operation has already occurred."""
 
 
+# ---------------------------------------------------------------------------
+# Transaction policy
+# ---------------------------------------------------------------------------
+
+
 _ALLOWED_OPERATIONS_BY_SOURCE = {
-    TransactionSource.STUDENT: {
+    CreditTransactionSource.STUDENT: {
         CreditTransactionType.BOOK_LESSON,
         CreditTransactionType.REFUND_LESSON,
     },
-    TransactionSource.ADMIN: {
+    CreditTransactionSource.ADMIN: {
         CreditTransactionType.BOOK_LESSON,
         CreditTransactionType.REFUND_LESSON,
         CreditTransactionType.MANUAL,
     },
-    TransactionSource.SYSTEM: {
+    CreditTransactionSource.SYSTEM: {
         CreditTransactionType.BOOK_LESSON,
         CreditTransactionType.REFUND_LESSON,
     },
-    TransactionSource.PAYMENT_PROVIDER: {
+    CreditTransactionSource.PAYMENT_PROVIDER: {
         CreditTransactionType.PURCHASE_PACKAGE,
         CreditTransactionType.REFUND_PACKAGE,
     },
@@ -89,11 +99,18 @@ _PACKAGE_OPERATIONS = {
     CreditTransactionType.REFUND_PACKAGE,
 }
 
+_ZERO_MONEY = Decimal("0.00")
+
+
+# ---------------------------------------------------------------------------
+# Input and actor validation
+# ---------------------------------------------------------------------------
+
 
 def _coerce_enum(
-    value: EnumT | str,
-    enum_type: type[EnumT],
-    field_name: str,
+        value: EnumT | str,
+        enum_type: type[EnumT],
+        field_name: str,
 ) -> EnumT:
     """Accept an enum member or one of its persisted string values."""
 
@@ -108,20 +125,20 @@ def _coerce_enum(
 
 def _validate_positive_id(value: int, field_name: str) -> None:
     if (
-        not isinstance(value, int)
-        or isinstance(value, bool)
-        or value <= 0
+            not isinstance(value, int)
+            or isinstance(value, bool)
+            or value <= 0
     ):
         raise ValueError(f"{field_name} must be a positive integer.")
 
 
 def _validate_actor(
-    source: TransactionSource,
-    created_by_id: int | None,
-    package: StudentPackage,
-    transaction_type: CreditTransactionType,
+        source: CreditTransactionSource,
+        created_by_id: int | None,
+        package: StudentPackage,
+        transaction_type: CreditTransactionType,
 ) -> None:
-    """Validate that the source is allowed to perform this operation.
+    """Validate that the source and actor may perform this operation.
 
     Allowed operations:
       * STUDENT: book a lesson or receive an eligible lesson-credit refund.
@@ -129,10 +146,10 @@ def _validate_actor(
       * SYSTEM: perform automated lesson booking/refund operations.
       * PAYMENT_PROVIDER: confirm a package purchase/refund.
 
-    A payment workflow must verify the provider event and update the matching
-    Payment record before calling this service. CreditTransaction currently
-    has no payment_id/provider_event_id column, so this service cannot verify
-    an external payment or refund webhook itself.
+    External provider webhook authentication is not performed here. The
+    payment workflow must verify the provider signature, event identity and
+    payment details before it calls this service. This service validates the
+    persisted Payment record associated with package-level credit changes.
     """
 
     allowed_operations = _ALLOWED_OPERATIONS_BY_SOURCE.get(source)
@@ -142,8 +159,8 @@ def _validate_actor(
         )
 
     actor_required = source in {
-        TransactionSource.ADMIN,
-        TransactionSource.STUDENT,
+        CreditTransactionSource.ADMIN,
+        CreditTransactionSource.STUDENT,
     }
 
     if actor_required != (created_by_id is not None):
@@ -161,19 +178,24 @@ def _validate_actor(
     if actor is None or not actor.is_active:
         raise ValueError("The transaction actor is missing or inactive.")
 
-    if source == TransactionSource.ADMIN:
+    if source == CreditTransactionSource.ADMIN:
         if actor.role != UserRole.ADMIN:
             raise ValueError("An active administrator is required.")
         return
 
-    if source == TransactionSource.STUDENT:
+    if source == CreditTransactionSource.STUDENT:
         if (
-            actor.role != UserRole.STUDENT
-            or actor.id != package.student_id
+                actor.role != UserRole.STUDENT
+                or actor.id != package.student_id
         ):
             raise ValueError(
                 "The student may only change credits on their own package."
             )
+
+
+# ---------------------------------------------------------------------------
+# Ledger and package reconciliation
+# ---------------------------------------------------------------------------
 
 
 def _get_ledger_balance(student_package_id: int) -> int:
@@ -189,8 +211,8 @@ def _get_ledger_balance(student_package_id: int) -> int:
 
 
 def _get_current_package_status(
-    package: StudentPackage,
-    ledger_balance: int,
+        package: StudentPackage,
+        ledger_balance: int,
 ) -> StudentPackageStatus:
     """Validate ledger state and derive the package's usable status."""
 
@@ -213,10 +235,8 @@ def _get_current_package_status(
     )
 
 
-def _reconcile_package_from_ledger(
-    package: StudentPackage,
-) -> int:
-    """Synchronise the cached balance/status with the authoritative ledger."""
+def _reconcile_package_from_ledger(package: StudentPackage) -> int:
+    """Synchronise cached balance/status with the authoritative ledger."""
 
     balance = _get_ledger_balance(package.id)
 
@@ -242,6 +262,82 @@ def _reconcile_package_from_ledger(
     return balance
 
 
+# ---------------------------------------------------------------------------
+# Payment validation
+# ---------------------------------------------------------------------------
+
+
+def _load_and_validate_payment(
+        package: StudentPackage,
+        payment_id: int,
+        transaction_type: CreditTransactionType,
+) -> None:
+    """Lock and validate the payment associated with a package operation.
+
+    Lock order throughout the credit/payment workflow is:
+
+        StudentPackage -> Payment -> Lesson
+
+    Every service that locks more than one of these records must use the same
+    order. The payment amount is expected to represent the full package price;
+    this implementation does not support split or instalment payments.
+    """
+
+    payment = db.session.scalar(
+        select(Payment)
+        .where(Payment.id == payment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+    if payment is None:
+        raise ValueError("The associated payment could not be found.")
+
+    if payment.student_package_id != package.id:
+        raise ValueError(
+            "The payment does not belong to this student package."
+        )
+
+    if payment.currency != package.currency:
+        raise CreditBalanceInvariantError(
+            "The payment and package currencies do not match."
+        )
+
+    if payment.amount != package.price_paid:
+        raise CreditBalanceInvariantError(
+            "The payment amount does not match the student package price."
+        )
+
+    if transaction_type == CreditTransactionType.PURCHASE_PACKAGE:
+        if (
+                payment.status != PaymentStatus.SUCCEEDED
+                or payment.paid_at is None
+                or payment.refunded_amount != _ZERO_MONEY
+        ):
+            raise PackageNotAvailableError(
+                "The associated payment has not been successfully completed."
+            )
+
+    elif transaction_type == CreditTransactionType.REFUND_PACKAGE:
+        if (
+                payment.status != PaymentStatus.REFUNDED
+                or payment.refunded_amount != payment.amount
+        ):
+            raise PackageNotAvailableError(
+                "The associated payment has not been fully refunded."
+            )
+
+    else:
+        raise ValueError(
+            "A payment can only be associated with a package purchase or refund."
+        )
+
+
+# ---------------------------------------------------------------------------
+# Lesson/refund eligibility helpers
+# ---------------------------------------------------------------------------
+
+
 def _has_unresolved_lessons(student_package_id: int) -> bool:
     """Return whether this package backs a lesson whose credit outcome is open.
 
@@ -251,8 +347,8 @@ def _has_unresolved_lessons(student_package_id: int) -> bool:
     correctly deemed ineligible (for example, a late cancellation) does not
     block a package refund.
 
-    This query deliberately joins through the original BOOK_LESSON ledger
-    entry because Lesson does not directly store the package used to book it.
+    The original BOOK_LESSON ledger entry identifies which package funded the
+    lesson because Lesson does not directly store a student_package_id.
     """
 
     booking_tx = aliased(CreditTransaction)
@@ -281,9 +377,7 @@ def _has_unresolved_lessons(student_package_id: int) -> bool:
                 and_(
                     Lesson.status == LessonStatus.CANCELLED,
                     or_(
-                        # A cancelled lesson must have a recorded decision.
                         Lesson.credit_refund_decided_at.is_(None),
-                        # Eligible credits must actually be restored first.
                         and_(
                             Lesson.credit_refund_eligible.is_(True),
                             refund_tx.id.is_(None),
@@ -298,8 +392,13 @@ def _has_unresolved_lessons(student_package_id: int) -> bool:
     return unresolved_lesson_id is not None
 
 
+# ---------------------------------------------------------------------------
+# Idempotency helpers
+# ---------------------------------------------------------------------------
+
+
 def _find_existing_idempotent_transaction(
-    idempotency_key: str,
+        idempotency_key: str,
 ) -> CreditTransaction | None:
     return db.session.scalar(
         select(CreditTransaction).where(
@@ -309,24 +408,26 @@ def _find_existing_idempotent_transaction(
 
 
 def _validate_idempotent_retry(
-    existing: CreditTransaction,
-    *,
-    package: StudentPackage,
-    amount: int,
-    transaction_type: CreditTransactionType,
-    source: TransactionSource,
-    created_by_id: int | None,
-    lesson_id: int | None,
+        existing: CreditTransaction,
+        *,
+        package: StudentPackage,
+        amount: int,
+        transaction_type: CreditTransactionType,
+        source: CreditTransactionSource,
+        created_by_id: int | None,
+        lesson_id: int | None,
+        payment_id: int | None,
 ) -> None:
     """Ensure a repeated key represents exactly the same logical operation."""
 
     identical = (
-        existing.student_package_id == package.id
-        and existing.amount == amount
-        and existing.transaction_type == transaction_type
-        and existing.source == source
-        and existing.created_by_id == created_by_id
-        and existing.lesson_id == lesson_id
+            existing.student_package_id == package.id
+            and existing.amount == amount
+            and existing.transaction_type == transaction_type
+            and existing.source == source
+            and existing.created_by_id == created_by_id
+            and existing.lesson_id == lesson_id
+            and existing.payment_id == payment_id
     )
 
     if not identical:
@@ -335,24 +436,32 @@ def _validate_idempotent_retry(
         )
 
 
+# ---------------------------------------------------------------------------
+# Main credit operation
+# ---------------------------------------------------------------------------
+
+
 def apply_credit_change(
-    student_package_id: int,
-    *,
-    amount: int,
-    transaction_type: CreditTransactionType | str,
-    idempotency_key: str,
-    description: str,
-    source: TransactionSource | str,
-    created_by_id: int | None = None,
-    lesson_id: int | None = None,
+        student_package_id: int,
+        *,
+        amount: int,
+        transaction_type: CreditTransactionType | str,
+        idempotency_key: str,
+        description: str,
+        source: CreditTransactionSource | str,
+        payment_id: int | None = None,
+        created_by_id: int | None = None,
+        lesson_id: int | None = None,
 ) -> CreditTransaction:
-    """Apply one atomic package-credit operation and append its ledger entry.
+    """Apply one atomic package-credit operation and append a ledger entry.
 
     Supported transaction types:
         PURCHASE_PACKAGE  - grants the package's initial credits.
-        BOOK_LESSON       - consumes one credit for a booked lesson.
-        REFUND_LESSON     - restores one credit for an eligible cancellation.
-        REFUND_PACKAGE    - removes all currently unused credits.
+        BOOK_LESSON       - consumes exactly one credit for a booked lesson.
+        REFUND_LESSON     - restores exactly one credit for an eligible
+                            cancellation.
+        REFUND_PACKAGE    - removes all currently unused credits after the
+                            associated payment has been fully refunded.
         MANUAL            - administrator-only credit adjustment.
 
     For REFUND_LESSON, the cancellation service must first set
@@ -360,28 +469,36 @@ def apply_credit_change(
     the current TutorSetting.credit_refund_notice_hours policy. This service
     enforces the recorded decision; it does not calculate the notice period.
 
-    Lock order is always StudentPackage first, then Lesson. Any cancellation
-    or booking service that locks both rows must follow the same order to
-    reduce deadlocks and protect package refunds from racing lesson changes.
+    Package-level purchase/refund operations require payment_id. The payment
+    must belong to this StudentPackage, match its currency and recorded price,
+    and have the appropriate persisted status. External provider webhook
+    signatures and event identities must be verified by the payment service
+    before this function is called.
+
+    Lock order is always:
+
+        StudentPackage -> Payment -> Lesson
+
+    All services that lock multiple records must follow the same order to
+    reduce deadlocks. Production should use a database with real row-level
+    locking, such as PostgreSQL. SQLite does not provide equivalent
+    SELECT FOR UPDATE locking.
 
     This function flushes but never commits. The caller owns the transaction
     boundary and must roll back the session if an exception (including a DB
     constraint/unique violation) escapes.
-
-    Production should use a database with real row-level locking, such as
-    PostgreSQL. SQLite does not provide equivalent SELECT FOR UPDATE locking.
     """
 
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
     # 0. Validate and normalise inputs
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
 
     _validate_positive_id(student_package_id, "student_package_id")
 
     if (
-        not isinstance(amount, int)
-        or isinstance(amount, bool)
-        or amount == 0
+            not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount == 0
     ):
         raise ValueError("Credit amount must be a non-zero integer.")
 
@@ -390,25 +507,32 @@ def apply_credit_change(
         CreditTransactionType,
         "transaction type",
     )
-    source = _coerce_enum(source, TransactionSource, "transaction source")
+    source = _coerce_enum(
+        source,
+        CreditTransactionSource,
+        "transaction source",
+    )
 
     if (
-        not isinstance(idempotency_key, str)
-        or not idempotency_key.strip()
-        or len(idempotency_key) > 120
+            not isinstance(idempotency_key, str)
+            or not idempotency_key.strip()
+            or len(idempotency_key) > 120
     ):
         raise ValueError(
             "A valid idempotency key of at most 120 characters is required."
         )
 
     if (
-        not isinstance(description, str)
-        or not description.strip()
-        or len(description) > 500
+            not isinstance(description, str)
+            or not description.strip()
+            or len(description) > 500
     ):
         raise ValueError(
             "A valid description of at most 500 characters is required."
         )
+
+    if payment_id is not None:
+        _validate_positive_id(payment_id, "payment_id")
 
     if created_by_id is not None:
         _validate_positive_id(created_by_id, "created_by_id")
@@ -416,9 +540,33 @@ def apply_credit_change(
     if lesson_id is not None:
         _validate_positive_id(lesson_id, "lesson_id")
 
-    # --------------------------------------------------
+    # Validate operation/source compatibility before touching the database.
+    allowed_operations = _ALLOWED_OPERATIONS_BY_SOURCE.get(source)
+    if allowed_operations is None or transaction_type not in allowed_operations:
+        raise ValueError(
+            "This transaction source cannot perform this operation."
+        )
+
+    # Package-level operations require a payment; all other operations forbid it.
+    if transaction_type in _PACKAGE_OPERATIONS and payment_id is None:
+        raise ValueError(
+            "Package purchase/refund transactions require a payment_id."
+        )
+
+    if transaction_type not in _PACKAGE_OPERATIONS and payment_id is not None:
+        raise ValueError(
+            "Lesson and manual transactions must not reference a payment."
+        )
+
+    if transaction_type in _LESSON_OPERATIONS and lesson_id is None:
+        raise ValueError("This transaction type requires a lesson_id.")
+
+    if transaction_type not in _LESSON_OPERATIONS and lesson_id is not None:
+        raise ValueError("This transaction type must not reference a lesson.")
+
+    # ------------------------------------------------------------------
     # 1. Lock the student package
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
 
     package = db.session.scalar(
         select(StudentPackage)
@@ -432,8 +580,8 @@ def apply_credit_change(
             "The student package could not be found."
         )
 
-    # Validate authorisation before looking up an idempotency key. A retry
-    # must not bypass current actor/source validation.
+    # Validate current authorisation before looking up an idempotency key.
+    # A retry must not bypass current actor/source validation.
     _validate_actor(
         source,
         created_by_id,
@@ -441,9 +589,9 @@ def apply_credit_change(
         transaction_type,
     )
 
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
     # 2. Return an identical prior operation safely
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
 
     existing = _find_existing_idempotent_transaction(idempotency_key)
 
@@ -456,35 +604,52 @@ def apply_credit_change(
             source=source,
             created_by_id=created_by_id,
             lesson_id=lesson_id,
+            payment_id=payment_id,
         )
 
         # Reconcile cached columns even on a retry. Pending/refunded packages
-        # must still have a zero ledger balance.
+        # must still have a zero ledger balance. Do not re-run payment-status
+        # validation here: a successful purchase may later be refunded, and a
+        # retry of its original purchase event must not grant credits again.
         _reconcile_package_from_ledger(package)
         db.session.flush()
         return existing
 
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
     # 3. Recalculate the authoritative current balance
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
 
     current_balance = _get_ledger_balance(student_package_id)
     current_status = _get_current_package_status(package, current_balance)
 
-    # Keep the cached balance/status consistent before validating the change.
+    # Keep cached balance/status consistent before validating the change.
     package.credits_remaining = current_balance
     if package.status not in _PENDING_OR_REFUNDED_STATUSES:
         package.status = current_status
 
-    # --------------------------------------------------
-    # 4. Load and lock a lesson when the operation needs one
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 4. Lock and validate the payment, if this is a package operation
+    # ------------------------------------------------------------------
 
-    lesson = None
+    if transaction_type in _PACKAGE_OPERATIONS:
+        # payment_id was validated as present above.
+        assert payment_id is not None
+
+        _load_and_validate_payment(
+            package,
+            payment_id,
+            transaction_type,
+        )
+
+    # ------------------------------------------------------------------
+    # 5. Lock and validate the lesson, if this is a lesson operation
+    # ------------------------------------------------------------------
+
+    lesson: Lesson | None = None
 
     if transaction_type in _LESSON_OPERATIONS:
-        if lesson_id is None:
-            raise ValueError("This transaction type requires a lesson_id.")
+        # lesson_id was validated as present above.
+        assert lesson_id is not None
 
         lesson = db.session.scalar(
             select(Lesson)
@@ -497,17 +662,14 @@ def apply_credit_change(
             raise ValueError("The lesson could not be found.")
 
         if (
-            lesson.student_id != package.student_id
-            or lesson.lesson_type_id != package.lesson_type_id
+                lesson.student_id != package.student_id
+                or lesson.lesson_type_id != package.lesson_type_id
         ):
             raise ValueError("The lesson and package do not belong together.")
 
-    elif lesson_id is not None:
-        raise ValueError("This transaction type must not reference a lesson.")
-
-    # --------------------------------------------------
-    # 5. Reject duplicate package-level operations
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 6. Reject duplicate package-level operations
+    # ------------------------------------------------------------------
 
     if transaction_type in _PACKAGE_OPERATIONS:
         duplicate_package_operation = db.session.scalar(
@@ -524,9 +686,9 @@ def apply_credit_change(
                 "This package operation has already been recorded."
             )
 
-    # --------------------------------------------------
-    # 6. Validate the requested operation and calculate the new balance
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 7. Validate the operation and calculate the new balance
+    # ------------------------------------------------------------------
 
     new_granted = package.credits_granted
     new_balance = current_balance + amount
@@ -542,19 +704,23 @@ def apply_credit_change(
                 "The purchase amount must equal the package's granted credits."
             )
 
-        # The caller must only use PAYMENT_PROVIDER after verifying payment
-        # and updating the matching Payment record.
+        # _load_and_validate_payment() has already verified that the payment
+        # succeeded, has a paid_at timestamp and has not been refunded.
 
     elif transaction_type == CreditTransactionType.BOOK_LESSON:
-        if amount != -1:
-            raise ValueError("A lesson booking must consume exactly one credit.")
+        assert lesson is not None
 
-        if lesson.status != LessonStatus.BOOKED:
+        if amount != -1:
+            raise ValueError(
+                "A lesson booking must consume exactly one credit."
+            )
+
+        if bool(lesson.status != LessonStatus.BOOKED):
             raise ValueError("Only booked lessons can consume credits.")
 
-        if (
-            lesson.credit_refund_eligible
-            or lesson.credit_refund_decided_at is not None
+        if bool(
+                lesson.credit_refund_eligible or
+                lesson.credit_refund_decided_at is not None
         ):
             raise CreditBalanceInvariantError(
                 "A booked lesson cannot already have a cancellation refund decision."
@@ -581,8 +747,12 @@ def apply_credit_change(
             )
 
     elif transaction_type == CreditTransactionType.REFUND_LESSON:
+        assert lesson is not None
+
         if amount != 1:
-            raise ValueError("A lesson refund must restore exactly one credit.")
+            raise ValueError(
+                "A lesson refund must restore exactly one credit."
+            )
 
         if current_status not in {
             StudentPackageStatus.ACTIVE,
@@ -592,7 +762,7 @@ def apply_credit_change(
                 "This package cannot receive a lesson-credit refund."
             )
 
-        if lesson.status != LessonStatus.CANCELLED:
+        if bool(lesson.status != LessonStatus.CANCELLED):
             raise ValueError(
                 "A lesson credit can only be refunded after cancellation."
             )
@@ -670,12 +840,14 @@ def apply_credit_change(
                 "this package."
             )
 
-        # The caller must only use PAYMENT_PROVIDER after verifying the external
-        # refund and updating the matching Payment record.
+        # _load_and_validate_payment() has already verified that the associated
+        # payment is fully refunded. This operation removes only unused credits.
 
     elif transaction_type == CreditTransactionType.MANUAL:
-        if source != TransactionSource.ADMIN:
-            raise ValueError("Manual adjustments require an administrator.")
+        if source != CreditTransactionSource.ADMIN:
+            raise ValueError(
+                "Manual adjustments require an administrator."
+            )
 
         if current_status in _PENDING_OR_REFUNDED_STATUSES:
             raise PackageNotAvailableError(
@@ -690,9 +862,9 @@ def apply_credit_change(
     else:
         raise ValueError("Unsupported credit transaction type.")
 
-    # --------------------------------------------------
-    # 7. Enforce package balance invariants
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 8. Enforce package balance invariants
+    # ------------------------------------------------------------------
 
     if new_balance < 0:
         raise InsufficientCreditsError(
@@ -705,16 +877,16 @@ def apply_credit_change(
         )
 
     if (
-        transaction_type == CreditTransactionType.REFUND_PACKAGE
-        and new_balance != 0
+            transaction_type == CreditTransactionType.REFUND_PACKAGE
+            and new_balance != 0
     ):
         raise CreditBalanceInvariantError(
             "A refunded package must have a zero remaining balance."
         )
 
-    # --------------------------------------------------
-    # 8. Update the cached package balance and status
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 9. Update the cached package balance and status
+    # ------------------------------------------------------------------
 
     package.credits_granted = new_granted
     package.credits_remaining = new_balance
@@ -728,12 +900,13 @@ def apply_credit_change(
             else StudentPackageStatus.EXHAUSTED
         )
 
-    # --------------------------------------------------
-    # 9. Append the immutable ledger transaction
-    # --------------------------------------------------
+    # ------------------------------------------------------------------
+    # 10. Append the immutable ledger transaction
+    # ------------------------------------------------------------------
 
     transaction = CreditTransaction(
         student_package_id=student_package_id,
+        payment_id=payment_id,
         created_by_id=created_by_id,
         lesson_id=lesson_id,
         idempotency_key=idempotency_key,

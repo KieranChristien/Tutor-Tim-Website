@@ -42,6 +42,10 @@ class User(db.Model):
             """updated_at >= created_at""",
             name="ck_users_maintain_update_chronology",
         ),
+        CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_users_name_not_empty",
+        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -97,6 +101,11 @@ class User(db.Model):
         nullable=False,
     )
 
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -112,16 +121,9 @@ class User(db.Model):
         onupdate=func.now(),
     )
 
-    last_login_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-
-    # Many lessons to one student
-    lessons: Mapped[list["Lesson"]] = relationship(
-        foreign_keys="Lesson.student_id",
-        back_populates="student",
-        order_by="Lesson.id",
+    # Many auth tokens to one student
+    auth_tokens: Mapped[list["AuthToken"]] = relationship(
+        back_populates="user",
     )
 
     # Many created lessons to one user
@@ -131,17 +133,24 @@ class User(db.Model):
         order_by="Lesson.id",
     )
 
-    # Many student packages to one student
-    student_packages: Mapped[list["StudentPackage"]] = relationship(
-        back_populates="student",
-        order_by="StudentPackage.id",
-    )
-
     # Many transactions to one user
     created_transactions: Mapped[list["CreditTransaction"]] = relationship(
         foreign_keys="CreditTransaction.created_by_id",
         back_populates="created_by",
         order_by="CreditTransaction.id",
+    )
+
+    # Many lessons to one student
+    lessons: Mapped[list["Lesson"]] = relationship(
+        foreign_keys="Lesson.student_id",
+        back_populates="student",
+        order_by="Lesson.id",
+    )
+
+    # Many student packages to one student
+    student_packages: Mapped[list["StudentPackage"]] = relationship(
+        back_populates="student",
+        order_by="StudentPackage.id",
     )
 
     # One review to one student
@@ -175,8 +184,4 @@ class User(db.Model):
     revoked_review_eligibility: Mapped[list["ReviewEligibility"]] = relationship(
         foreign_keys="ReviewEligibility.revoked_by_id",
         back_populates="revoked_by",
-    )
-
-    auth_tokens: Mapped[list["AuthToken"]] = relationship(
-        back_populates="user",
     )

@@ -79,7 +79,6 @@ class Lesson(db.Model):
             """,
             name="ck_lessons_calendar_reference",
         ),
-
         CheckConstraint(
             f"""
             calendar_sync_status <> '{CalendarSyncStatus.SYNCED.value}'
@@ -89,6 +88,23 @@ class Lesson(db.Model):
             )
             """,
             name="ck_lessons_synced_has_calendar_event",
+        ),
+        CheckConstraint(
+            f"""
+        (
+            status <> '{LessonStatus.CANCELLED.value}'
+            AND credit_refund_eligible = false
+            AND credit_refund_decided_at IS NULL
+        )
+        OR
+        (
+            status = '{LessonStatus.CANCELLED.value}'
+            AND cancelled_at IS NOT NULL
+            AND credit_refund_decided_at IS NOT NULL
+            AND credit_refund_decided_at >= cancelled_at
+        )
+        """,
+            name="ck_lessons_credit_refund_decision",
         ),
 
         UniqueConstraint(
