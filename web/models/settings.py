@@ -25,6 +25,10 @@ class TutorSetting(db.Model):
             name="ck_tutor_settings_singleton",
         ),
         CheckConstraint(
+            "length(trim(timezone)) > 0",
+            name="ck_tutor_settings_timezone",
+        ),
+        CheckConstraint(
             """minimum_notice_minutes >= 0""",
             name="ck_tutor_settings_minimum_notice_minutes",
         ),

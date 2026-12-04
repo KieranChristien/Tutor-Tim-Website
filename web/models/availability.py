@@ -11,8 +11,12 @@ from sqlalchemy import (
     String,
     Time,
     UniqueConstraint,
+    column,
+    func,
+    text,
     true,
 )
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from web import db
@@ -36,6 +40,19 @@ class AvailabilityRule(db.Model):
             "start_time",
             "end_time",
             name="uq_availability_rules_weekday_time_range",
+        ),
+
+        ExcludeConstraint(
+            (column("weekday"), "="),
+            (
+                func.tstzrange(
+                    column("start_at"),
+                    column("end_at"),
+                    "[)",
+                ),
+                "&&",
+            ),
+            name="ex_availability_rules_no_overlapping_active_times",
         ),
     )
 
@@ -73,6 +90,10 @@ class AvailabilityException(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(reason)) > 0 OR reason IS NULL",
+            name="ck_availability_exceptions_reason",
+        ),
+        CheckConstraint(
             """
             (start_time IS NULL AND end_time IS NULL)
             OR
@@ -83,6 +104,19 @@ class AvailabilityException(db.Model):
             )
             """,
             name="ck_availability_exceptions_time_range",
+        ),
+
+        ExcludeConstraint(
+            (column("date"), "="),
+            (
+                func.tstzrange(
+                    column("start_at"),
+                    column("end_at"),
+                    "[)",
+                ),
+                "&&",
+            ),
+            name="ex_availability_exception_no_overlapping_active_times",
         ),
     )
 

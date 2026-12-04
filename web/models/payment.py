@@ -60,6 +60,18 @@ class Payment(db.Model):
             name="ck_payments_positive_amount",
         ),
         CheckConstraint(
+            "length(trim(currency)) = 3",
+            name="ck_payments_currency_length",
+        ),
+        CheckConstraint(
+            "length(trim(provider_reference)) > 0 OR provider_reference IS NULL",
+            name="ck_payments_failure_provider_reference",
+        ),
+        CheckConstraint(
+            "length(trim(failure_reason)) > 0 OR failure_reason IS NULL",
+            name="ck_payments_failure_reason",
+        ),
+        CheckConstraint(
             "refunded_amount >= 0 AND refunded_amount <= amount",
             name="ck_payments_refunded_amount_range",
         ),
@@ -230,6 +242,19 @@ class PaymentWebhookEvent(db.Model):
     __tablename__ = "payment_webhook_events"
 
     __table_args__ = (
+        CheckConstraint(
+            "length(trim(provider_event_id)) > 0",
+            name="ck_payment_webhook_events_provider_event_id",
+        ),
+        CheckConstraint(
+            "length(trim(event_type)) > 0 OR event_type",
+            name="ck_payment_webhook_events_event_type",
+        ),
+        CheckConstraint(
+            "length(trim(processing_error)) > 0 OR processing_error IS NULL",
+            name="ck_payment_webhook_events_processing_error",
+        ),
+
         UniqueConstraint(
             "provider",
             "provider_event_id",

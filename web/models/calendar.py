@@ -31,6 +31,26 @@ class CalendarConnection(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(google_account_email)) > 0",
+            name="ck_calendar_connections_google_account_email_not_empty",
+        ),
+        CheckConstraint(
+            "google_account_email = lower(google_account_email)",
+            name="ck_calendar_connections_google_account_email_normalized",
+        ),
+        CheckConstraint(
+            "length(trim(google_calendar_id)) > 0",
+            name="ck_calendar_connections_google_calendar_id_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(last_sync_error)) > 0 OR last_sync_error IS NULL",
+            name="ck_calendar_connections_last_sync_error",
+        ),
+        CheckConstraint(
+            "length(trim(sync_token)) > 0 OR sync_token IS NULL",
+            name="ck_calendar_connections_sync_token",
+        ),
+        CheckConstraint(
             """last_synced_at IS NULL OR last_synced_at >= connected_at""",
             name="ck_calendar_connection_sync_chronology",
         ),

@@ -37,6 +37,14 @@ class User(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_users_name_not_empty",
+        ),
+        CheckConstraint(
+            "email = lower(email)",
+            name="ck_users_email_normalized",
+        ),
+        CheckConstraint(
             """
             email IS NOT NULL 
             OR phone_number IS NOT NULL
@@ -47,13 +55,10 @@ class User(db.Model):
         CheckConstraint(
             """
             updated_at >= created_at
-            AND archived_at >= updated_at
+            AND deleted_at >= updated_at
+            AND anonymized_at >= deleted_at
             """,
             name="ck_users_maintain_chronology",
-        ),
-        CheckConstraint(
-            "length(trim(name)) > 0",
-            name="ck_users_name_not_empty",
         ),
     )
 
@@ -196,7 +201,7 @@ class User(db.Model):
     # Many moderated reviews to one admin
     moderated_reviews: Mapped[list["Review"]] = relationship(
         foreign_keys="Review.moderated_by_id",
-        back_populates="moderated_review",
+        back_populates="moderated_by",
         order_by="Review.id",
     )
 

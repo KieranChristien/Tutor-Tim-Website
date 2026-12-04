@@ -59,6 +59,14 @@ class Lesson(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(internal_notes)) > 0 OR internal_notes IS NULL",
+            name="ck_lessons_internal_notes",
+        ),
+        CheckConstraint(
+            "length(trim(google_event_id)) > 0 OR google_event_id IS NULL",
+            name="ck_lessons_google_event_id_not_empty",
+        ),
+        CheckConstraint(
             """end_at > start_at""",
             name="ck_lessons_maintain_time_chronology",
         ),
@@ -268,6 +276,14 @@ class LessonType(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_lesson_type_name_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(description)) > 0 OR description IS NULL",
+            name="ck_lesson_types_description",
+        ),
+        CheckConstraint(
             """duration_minutes > 0 AND slot_interval_minutes > 0""",
             name="ck_lesson_types_positive_durations",
         ),
@@ -333,6 +349,13 @@ class LessonType(db.Model):
 
 class LessonHistory(db.Model):
     __tablename__ = "lesson_history"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(reason)) > 0 OR reason IS NULL",
+            name="ck_lesson_history_reason",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,

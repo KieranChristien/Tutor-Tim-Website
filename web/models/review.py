@@ -40,6 +40,10 @@ class Review(db.Model):
             name="ck_reviews_rating",
         ),
         CheckConstraint(
+            "length(trim(body)) > 0",
+            name="ck_reviews_body_not_empty",
+        ),
+        CheckConstraint(
             """updated_at >= submitted_at""",
             name="ck_reviews_maintain_update_chronology",
         ),
