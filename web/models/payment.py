@@ -126,13 +126,13 @@ class Payment(db.Model):
     )
 
     student_package_id: Mapped[int] = mapped_column(
-        ForeignKey("student_packages.id"),
+        ForeignKey("student_packages.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     created_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )

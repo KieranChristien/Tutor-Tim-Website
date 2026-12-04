@@ -24,6 +24,7 @@ from web.models.payment import (
 from web.models.review import (
     Review,
     ReviewEligibility,
+    ReviewEligibilityEvent,
 )
 from web.models.settings import TutorSetting
 from web.models.user import User

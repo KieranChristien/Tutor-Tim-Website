@@ -14,10 +14,13 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    column,
     false,
     func,
+    text,
     true,
 )
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from web import db
@@ -60,8 +63,11 @@ class Lesson(db.Model):
             name="ck_lessons_maintain_time_chronology",
         ),
         CheckConstraint(
-            """updated_at >= created_at""",
-            name="ck_lessons_maintain_update_chronology",
+            """
+            updated_at >= created_at
+            AND archived_at >= updated_at
+            """,
+            name="ck_lessons_maintain_chronology",
         ),
         CheckConstraint(
             f"""
@@ -112,6 +118,19 @@ class Lesson(db.Model):
             "google_event_id",
             name="uq_lessons_calendar_connection_event",
         ),
+
+        ExcludeConstraint(
+            (
+                func.tstzrange(
+                    column("start_at"),
+                    column("end_at"),
+                    "[)",
+                ),
+                "&&",
+            ),
+            where=text(f"status <> '{LessonStatus.CANCELLED.value}'"),
+            name="ex_lessons_no_overlapping_active_times",
+        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -120,25 +139,25 @@ class Lesson(db.Model):
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     created_by_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     lesson_type_id: Mapped[int] = mapped_column(
-        ForeignKey("lesson_types.id"),
+        ForeignKey("lesson_types.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     calendar_connection_id: Mapped[int | None] = mapped_column(
-        ForeignKey("calendar_connections.id"),
+        ForeignKey("calendar_connections.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
@@ -205,6 +224,11 @@ class Lesson(db.Model):
         onupdate=func.now(),
     )
 
+    archived_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     student: Mapped["User"] = relationship(
         foreign_keys=[student_id],
         back_populates="lessons",
@@ -233,6 +257,7 @@ class Lesson(db.Model):
     history: Mapped[list["LessonHistory"]] = relationship(
         back_populates="lesson",
         order_by="LessonHistory.created_at",
+        passive_deletes="all",
     )
 
 
@@ -241,8 +266,12 @@ class LessonType(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            """duration_minutes > 0""",
-            name="ck_lesson_types_duration_minutes",
+            """duration_minutes > 0 AND slot_interval_minutes > 0""",
+            name="ck_lesson_types_positive_durations",
+        ),
+        CheckConstraint(
+            """duration_minutes <= slot_interval_minutes""",
+            name="ck_lesson_types_duration_within_interval",
         ),
     )
 
@@ -265,6 +294,13 @@ class LessonType(db.Model):
     duration_minutes: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
+    )
+
+    slot_interval_minutes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=60,
+        server_default="60",
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -302,13 +338,13 @@ class LessonHistory(db.Model):
     )
 
     lesson_id: Mapped[int] = mapped_column(
-        ForeignKey("lessons.id"),
+        ForeignKey("lessons.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     actor_user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )

@@ -20,10 +20,15 @@ if TYPE_CHECKING:
     from web.models.user import User
 
 
-class ModerationStatus(StrEnum):
+class ReviewModerationStatus(StrEnum):
     ACCEPTED = "accepted"
     DENIED = "denied"
     PENDING = "pending"
+
+
+class ReviewEligibilityEventType(StrEnum):
+    GRANTED = "granted"
+    REVOKED = "revoked"
 
 
 class Review(db.Model):
@@ -41,13 +46,13 @@ class Review(db.Model):
         CheckConstraint(
             f"""
             (
-                moderation_status = '{ModerationStatus.PENDING.value}'
+                moderation_status = '{ReviewModerationStatus.PENDING.value}'
                 AND moderated_by_id IS NULL
                 AND moderated_at IS NULL
             )
             OR
             (
-                moderation_status IN ('{ModerationStatus.ACCEPTED.value}', '{ModerationStatus.DENIED.value}')
+                moderation_status IN ('{ReviewModerationStatus.ACCEPTED.value}', '{ReviewModerationStatus.DENIED.value}')
                 AND moderated_by_id IS NOT NULL
                 AND moderated_at IS NOT NULL
             )
@@ -62,13 +67,13 @@ class Review(db.Model):
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
         unique=True,
     )
 
     moderated_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
@@ -83,11 +88,11 @@ class Review(db.Model):
         nullable=False,
     )
 
-    moderation_status: Mapped[ModerationStatus] = mapped_column(
+    moderation_status: Mapped[ReviewModerationStatus] = mapped_column(
         nullable=False,
         index=True,
-        default=ModerationStatus.PENDING,
-        server_default=ModerationStatus.PENDING.value,
+        default=ReviewModerationStatus.PENDING,
+        server_default=ReviewModerationStatus.PENDING.value,
     )
 
     submitted_at: Mapped[datetime] = mapped_column(
@@ -123,46 +128,13 @@ class Review(db.Model):
     )
 
 
-class ReviewEligibility(db.Model):
-    __tablename__ = "review_eligibility"
+class ReviewEligibilityEvent(db.Model):
+    __tablename__ = "review_eligibility_events"
 
     __table_args__ = (
         CheckConstraint(
-            """
-            (
-                granted_by_id IS NULL
-                AND granted_at IS NULL
-                AND grant_reason IS NULL
-            )
-            OR
-            (
-                granted_by_id IS NOT NULL
-                AND granted_at IS NOT NULL
-            )
-            """,
-            name="ck_review_eligibility_grant_consistency",
-        ),
-        CheckConstraint(
-            """
-            (
-                revoked_by_id IS NULL
-                AND revoked_at IS NULL
-                AND revocation_reason IS NULL
-            )
-            OR
-            (
-                revoked_by_id IS NOT NULL
-                AND revoked_at IS NOT NULL
-                AND granted_at IS NOT NULL
-            )
-            """,
-            name="ck_review_eligibility_revocation_consistency",
-        ),
-        CheckConstraint(
-            """
-            revoked_at IS NULL OR revoked_at >= granted_at
-            """,
-            name="ck_review_revocation_chronology_consistency",
+            "length(trim(reason)) > 0 OR reason IS NULL",
+            name="ck_review_eligibility_events_reason",
         ),
     )
 
@@ -172,57 +144,37 @@ class ReviewEligibility(db.Model):
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
         unique=True,
     )
 
-    granted_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+    admin_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
 
-    revoked_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
-        nullable=True,
-        index=True,
+    event_type: Mapped[ReviewEligibilityEventType] = mapped_column(
+        nullable=False,
     )
 
-    granted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-
-    revoked_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
-
-    grant_reason: Mapped[str | None] = mapped_column(
+    reason: Mapped[str | None] = mapped_column(
         String(1000),
         nullable=True,
     )
 
-    revocation_reason: Mapped[str | None] = mapped_column(
-        String(1000),
-        nullable=True,
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
     )
 
-    # One student to one review eligibility
     student: Mapped["User"] = relationship(
         foreign_keys=[student_id],
-        back_populates="review_eligibility",
     )
 
-    # One granted_by to many review eligibility
-    granted_by: Mapped["User | None"] = relationship(
-        foreign_keys=[granted_by_id],
-        back_populates="granted_review_eligibility",
-    )
-
-    # One revoked_by to many review eligibility
-    revoked_by: Mapped["User | None"] = relationship(
-        foreign_keys=[revoked_by_id],
-        back_populates="revoked_review_eligibility",
+    admin: Mapped["User"] = relationship(
+        foreign_keys=[admin_id],
     )

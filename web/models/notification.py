@@ -52,7 +52,7 @@ class Notification(db.Model):
     )
 
     user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
