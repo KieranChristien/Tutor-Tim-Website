@@ -242,12 +242,6 @@ class StudentPackage(db.Model):
         server_default=func.now(),
     )
 
-    # Many transactions to one student package
-    credit_transactions: Mapped[list["CreditTransaction"]] = relationship(
-        back_populates="student_package",
-        order_by="CreditTransaction.id",
-    )
-
     # One student to many student packages
     student: Mapped["User"] = relationship(
         back_populates="student_packages",
@@ -263,9 +257,16 @@ class StudentPackage(db.Model):
         back_populates="student_packages",
     )
 
+    # Many transactions to one student package
+    credit_transactions: Mapped[list["CreditTransaction"]] = relationship(
+        back_populates="student_package",
+        order_by="CreditTransaction.created_at",
+    )
+
+    # Many payments to one student package
     payments: Mapped[list["Payment"]] = relationship(
         back_populates="student_package",
-        order_by="Payment.id",
+        order_by="Payment.created_at",
     )
 
 

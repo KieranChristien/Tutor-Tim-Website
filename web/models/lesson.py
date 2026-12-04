@@ -229,11 +229,13 @@ class Lesson(db.Model):
         nullable=True,
     )
 
+    # One student to many lessons
     student: Mapped["User"] = relationship(
         foreign_keys=[student_id],
         back_populates="lessons",
     )
 
+    # One creator to many lessons
     created_by: Mapped["User"] = relationship(
         foreign_keys=[created_by_id],
         back_populates="created_lessons",
@@ -402,4 +404,7 @@ class LessonHistory(db.Model):
         back_populates="history",
     )
 
-    actor: Mapped["User | None"] = relationship()
+    actor: Mapped["User | None"] = relationship(
+        foreign_keys=[actor_user_id],
+        back_populates="lesson_history_actions",
+    )

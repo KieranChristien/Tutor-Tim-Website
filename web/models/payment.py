@@ -213,7 +213,10 @@ class Payment(db.Model):
         back_populates="payments",
     )
 
-    created_by: Mapped["User | None"] = relationship()
+    created_by: Mapped["User | None"] = relationship(
+        foreign_keys=[created_by_id],
+        back_populates="created_payments",
+    )
 
     # One payment to many credit transactions
     credit_transactions: Mapped[list["CreditTransaction"]] = relationship(

@@ -18,10 +18,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from web import db
 
 if TYPE_CHECKING:
+    from web.models.audit_log import AuditLog
     from web.models.auth import AuthToken
-    from web.models.lesson import Lesson
+    from web.models.lesson import Lesson, LessonHistory
+    from web.models.notification import Notification
     from web.models.package import CreditTransaction, StudentPackage
-    from web.models.review import Review
+    from web.models.payment import Payment
+    from web.models.review import Review, ReviewEligibilityEvent
 
 
 class UserRole(StrEnum):
@@ -142,31 +145,45 @@ class User(db.Model):
         back_populates="user",
     )
 
-    # Many created lessons to one user
-    created_lessons: Mapped[list["Lesson"]] = relationship(
-        foreign_keys="Lesson.created_by_id",
-        back_populates="created_by",
-        order_by="Lesson.id",
-    )
-
-    # Many transactions to one user
-    created_transactions: Mapped[list["CreditTransaction"]] = relationship(
-        foreign_keys="CreditTransaction.created_by_id",
-        back_populates="created_by",
-        order_by="CreditTransaction.id",
+    # Many audit actions to one student
+    audit_actions: Mapped[list["AuditLog"]] = relationship(
+        foreign_keys="AuditLog.actor_user_id",
+        back_populates="actor",
+        order_by="AuditLog.created_at",
     )
 
     # Many lessons to one student
     lessons: Mapped[list["Lesson"]] = relationship(
         foreign_keys="Lesson.student_id",
         back_populates="student",
-        order_by="Lesson.id",
+        order_by="Lesson.created_at",
+    )
+
+    # Many created lessons to one user
+    created_lessons: Mapped[list["Lesson"]] = relationship(
+        foreign_keys="Lesson.created_by_id",
+        back_populates="created_by",
+        order_by="Lesson.created_at",
+    )
+
+    # Many lessons history actions to one user
+    lesson_history_actions: Mapped[list["LessonHistory"]] = relationship(
+        foreign_keys="LessonHistory.actor_user_id",
+        back_populates="actor",
+        order_by="LessonHistory.created_at",
     )
 
     # Many student packages to one student
     student_packages: Mapped[list["StudentPackage"]] = relationship(
         back_populates="student",
-        order_by="StudentPackage.id",
+        order_by="StudentPackage.purchased_at",
+    )
+
+    # Many transactions to one user
+    created_transactions: Mapped[list["CreditTransaction"]] = relationship(
+        foreign_keys="CreditTransaction.created_by_id",
+        back_populates="created_by",
+        order_by="CreditTransaction.created_at",
     )
 
     # One review to one student
@@ -174,4 +191,36 @@ class User(db.Model):
         foreign_keys="Review.student_id",
         back_populates="student",
         uselist=False,
+    )
+
+    # Many moderated reviews to one admin
+    moderated_reviews: Mapped[list["Review"]] = relationship(
+        foreign_keys="Review.moderated_by_id",
+        back_populates="moderated_review",
+        order_by="Review.id",
+    )
+
+    # Many review eligibility events to one student
+    review_eligibility_events: Mapped[list["ReviewEligibilityEvent"]] = relationship(
+        foreign_keys="ReviewEligibilityEvent.student_id",
+        back_populates="student",
+        order_by="ReviewEligibilityEvent.occurred_at",
+    )
+
+    # Many review eligibility actions to one actor
+    review_eligibility_actions: Mapped[list["ReviewEligibilityEvent"]] = relationship(
+        foreign_keys="ReviewEligibilityEvent.actor_user_id",
+        back_populates="actor",
+        order_by="ReviewEligibilityEvent.occurred_at",
+    )
+
+    created_payments: Mapped[list["Payment"]] = relationship(
+        foreign_keys="Payment.created_by_id",
+        back_populates="created_by",
+        order_by="Payment.id",
+    )
+
+    notifications: Mapped[list["Notification"]] = relationship(
+        back_populates="user",
+        order_by="Notification.created_at",
     )
