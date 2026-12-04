@@ -9,18 +9,20 @@ from sqlalchemy.orm import DeclarativeBase
 
 # CREATE DATABASE
 class Base(DeclarativeBase):
-    type_annotation_map = {
-        StrEnum: Enum(
-            StrEnum,
-            native_enum=False,
-            create_constraint=True,
-            validate_strings=True,
-            values_callable=lambda enum_cls: [
-                member.value for member in enum_cls
-            ],
-        )
-    }
+    pass
 
+
+Base.registry.type_annotation_map = {
+    StrEnum: Enum(
+        StrEnum,
+        native_enum=False,
+        create_constraint=True,
+        validate_strings=True,
+        values_callable=lambda enum_cls: [
+            member.value for member in enum_cls
+        ],
+    )
+}
 
 db = SQLAlchemy(model_class=Base)
 migrate = Migrate()

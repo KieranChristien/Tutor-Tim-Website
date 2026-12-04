@@ -35,7 +35,7 @@ class AuditLog(db.Model):
     )
 
     actor_user_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )

@@ -72,7 +72,7 @@ class Package(db.Model):
     )
 
     lesson_type_id: Mapped[int] = mapped_column(
-        ForeignKey("lesson_types.id"),
+        ForeignKey("lesson_types.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -194,19 +194,19 @@ class StudentPackage(db.Model):
     )
 
     student_id: Mapped[int] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     package_id: Mapped[int] = mapped_column(
-        ForeignKey("packages.id"),
+        ForeignKey("packages.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     lesson_type_id: Mapped[int] = mapped_column(
-        ForeignKey("lesson_types.id"),
+        ForeignKey("lesson_types.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -412,19 +412,19 @@ class CreditTransaction(db.Model):
     )
 
     student_package_id: Mapped[int] = mapped_column(
-        ForeignKey("student_packages.id"),
+        ForeignKey("student_packages.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
 
     created_by_id: Mapped[int | None] = mapped_column(
-        ForeignKey("users.id"),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
 
     lesson_id: Mapped[int | None] = mapped_column(
-        ForeignKey("lessons.id"),
+        ForeignKey("lessons.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
     )
