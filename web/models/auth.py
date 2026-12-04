@@ -33,6 +33,10 @@ class AuthToken(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(destination)) > 0 OR destination is NULL",
+            name="ck_auth_tokens_destination",
+        ),
+        CheckConstraint(
             "expires_at > created_at",
             name="ck_auth_tokens_expiry",
         ),

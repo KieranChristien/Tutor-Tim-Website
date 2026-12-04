@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -28,6 +29,13 @@ class AuditActorType(StrEnum):
 
 class AuditLog(db.Model):
     __tablename__ = "audit_logs"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(entity_type)) > 0",
+            name="ck_audit_logs_entity_type_not_empty",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(
         Integer,

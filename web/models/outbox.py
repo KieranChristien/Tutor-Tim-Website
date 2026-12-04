@@ -29,6 +29,22 @@ class OutboxEvent(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(event_type)) > 0",
+            name="ck_outbox_events_event_type_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(aggregate_type)) > 0",
+            name="ck_outbox_events_aggregate_type_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(aggregate_id)) > 0",
+            name="ck_outbox_events_aggregate_id_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(last_error)) > 0 OR last_error IS NULL",
+            name="ck_outbox_events_last_error",
+        ),
+        CheckConstraint(
             "attempts >= 0",
             name="ck_outbox_events_attempts",
         ),

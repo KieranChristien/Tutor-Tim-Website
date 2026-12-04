@@ -57,6 +57,18 @@ class Package(db.Model):
 
     __table_args__ = (
         CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_package_name_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(description)) > 0 OR description IS NULL",
+            name="ck_packages_description",
+        ),
+        CheckConstraint(
+            "length(trim(currency)) = 3",
+            name="ck_package_currency_length",
+        ),
+        CheckConstraint(
             """lesson_count > 0""",
             name="ck_packages_lesson_count",
         ),
@@ -133,6 +145,10 @@ class StudentPackage(db.Model):
     __tablename__ = "student_packages"
 
     __table_args__ = (
+        CheckConstraint(
+            "length(trim(currency)) = 3",
+            name="ck_student_package_currency_length",
+        ),
         CheckConstraint(
             """credits_granted > 0""",
             name="ck_student_packages_credits_granted",
@@ -277,6 +293,11 @@ class CreditTransaction(db.Model):
         CheckConstraint(
             """amount <> 0""",
             name="ck_credit_transactions_nonzero_amount",
+        ),
+
+        CheckConstraint(
+            "length(trim(description)) > 0",
+            name="ck_credit_transactions_description",
         ),
 
         # Enforce the permitted credit direction for each operation.

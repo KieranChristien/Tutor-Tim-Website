@@ -12,7 +12,6 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
-    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -40,6 +39,14 @@ class Notification(db.Model):
     __tablename__ = "notifications"
 
     __table_args__ = (
+        CheckConstraint(
+            "length(trim(recipient)) > 0",
+            name="ck_notifications_recipient_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(last_error)) > 0 OR last_error IS NULL",
+            name="ck_notifications_last_error",
+        ),
         CheckConstraint(
             "attempts >= 0",
             name="ck_notifications_attempts",
