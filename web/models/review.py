@@ -146,10 +146,9 @@ class ReviewEligibilityEvent(db.Model):
     student_id: Mapped[int] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
-        unique=True,
     )
 
-    admin_id: Mapped[int | None] = mapped_column(
+    actor_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
         index=True,
@@ -173,8 +172,10 @@ class ReviewEligibilityEvent(db.Model):
 
     student: Mapped["User"] = relationship(
         foreign_keys=[student_id],
+        back_populates="review_eligibility_events",
     )
 
-    admin: Mapped["User"] = relationship(
-        foreign_keys=[admin_id],
+    actor: Mapped["User"] = relationship(
+        foreign_keys=[actor_user_id],
+        back_populates="review_eligibility_actions",
     )

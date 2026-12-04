@@ -91,4 +91,7 @@ class AuditLog(db.Model):
         server_default=func.now(),
     )
 
-    actor: Mapped["User | None"] = relationship()
+    actor: Mapped["User | None"] = relationship(
+        foreign_keys=[actor_user_id],
+        back_populates="audit_actions",
+    )

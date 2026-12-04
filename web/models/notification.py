@@ -122,4 +122,6 @@ class Notification(db.Model):
         server_default=func.now(),
     )
 
-    user: Mapped["User | None"] = relationship()
+    user: Mapped["User | None"] = relationship(
+        back_populates="notifications",
+    )
