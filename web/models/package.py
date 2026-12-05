@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
@@ -33,15 +34,22 @@ if TYPE_CHECKING:
 class StudentPackageStatus(StrEnum):
     ACTIVE = "active"
     EXHAUSTED = "exhausted"
+
     PENDING_PAYMENT = "pending_payment"
+    PENDING_ACTIVATION = "pending_activation"
+
+    PENDING_REFUND = "pending_refund"
     REFUNDED = "refunded"
 
 
 class CreditTransactionType(StrEnum):
     PURCHASE_PACKAGE = "purchase_package"
+    GRANT_FREE_PACKAGE = "grant_free_package"
+
     BOOK_LESSON = "book_lesson"
     REFUND_PACKAGE = "refund_package"
     REFUND_LESSON = "refund_lesson"
+
     MANUAL = "manual"
 
 
@@ -58,15 +66,19 @@ class Package(db.Model):
     __table_args__ = (
         CheckConstraint(
             "length(trim(name)) > 0",
-            name="ck_package_name_not_empty",
+            name="ck_packages_name_not_empty",
         ),
         CheckConstraint(
             "length(trim(description)) > 0 OR description IS NULL",
             name="ck_packages_description",
         ),
         CheckConstraint(
-            "length(trim(currency)) = 3",
-            name="ck_package_currency_length",
+            """
+            length(trim(currency)) = 3
+            AND length(currency) = 3
+            AND currency = upper(currency)
+            """,
+            name="ck_packages_currency_format",
         ),
         CheckConstraint(
             """lesson_count > 0""",
@@ -75,6 +87,12 @@ class Package(db.Model):
         CheckConstraint(
             """price >= 0""",
             name="ck_packages_price",
+        ),
+
+        UniqueConstraint(
+            "id",
+            "lesson_type_id",
+            name="uq_packages_id_lesson_type",
         ),
     )
 
@@ -138,6 +156,7 @@ class Package(db.Model):
     student_packages: Mapped[list["StudentPackage"]] = relationship(
         back_populates="package",
         order_by="StudentPackage.id",
+        overlaps="lesson_type,student_packages",
     )
 
 
@@ -146,12 +165,23 @@ class StudentPackage(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            "length(trim(currency)) = 3",
-            name="ck_student_package_currency_length",
-        ),
-        CheckConstraint(
             """credits_granted > 0""",
             name="ck_student_packages_credits_granted",
+        ),
+        CheckConstraint(
+            """
+            length(trim(currency)) = 3
+            AND length(currency) = 3
+            AND currency = upper(currency)
+            """,
+            name="ck_student_packages_currency_format",
+        ),
+        CheckConstraint(
+            """
+            acquisition_idempotency_key IS NULL
+            OR length(trim(acquisition_idempotency_key)) > 0
+            """,
+            name="ck_student_packages_acquisition_idempotency_key",
         ),
         CheckConstraint(
             """price_paid >= 0""",
@@ -167,17 +197,6 @@ class StudentPackage(db.Model):
         ),
         CheckConstraint(
             f"""
-            status IN (
-                '{StudentPackageStatus.ACTIVE.value}',
-                '{StudentPackageStatus.EXHAUSTED.value}',
-                '{StudentPackageStatus.PENDING_PAYMENT.value}',
-                '{StudentPackageStatus.REFUNDED.value}'
-            )
-            """,
-            name="ck_student_packages_valid_status",
-        ),
-        CheckConstraint(
-            f"""
             (
                 status = '{StudentPackageStatus.ACTIVE.value}'
                 AND credits_remaining > 0
@@ -189,8 +208,13 @@ class StudentPackage(db.Model):
             )
             OR
             (
+                status = '{StudentPackageStatus.PENDING_REFUND.value}'
+            )
+            OR
+            (
                 status IN (
                     '{StudentPackageStatus.PENDING_PAYMENT.value}',
+                    '{StudentPackageStatus.PENDING_ACTIVATION.value}',
                     '{StudentPackageStatus.REFUNDED.value}'
                 )
                 AND credits_remaining = 0
@@ -198,9 +222,12 @@ class StudentPackage(db.Model):
             """,
             name="ck_student_packages_status_balance",
         ),
-        CheckConstraint(
-            "length(currency) = 3 AND currency = upper(currency)",
-            name="ck_student_packages_currency_format",
+
+        ForeignKeyConstraint(
+            ["package_id", "lesson_type_id"],
+            ["packages.id", "packages.lesson_type_id"],
+            name="fk_student_packages_package_lesson_type",
+            ondelete="RESTRICT",
         ),
     )
 
@@ -216,7 +243,7 @@ class StudentPackage(db.Model):
     )
 
     package_id: Mapped[int] = mapped_column(
-        ForeignKey("packages.id", ondelete="RESTRICT"),
+        Integer,
         nullable=False,
         index=True,
     )
@@ -258,6 +285,12 @@ class StudentPackage(db.Model):
         server_default=func.now(),
     )
 
+    acquisition_idempotency_key: Mapped[str | None] = mapped_column(
+        String(120),
+        nullable=True,
+        unique=True,
+    )
+
     # One student to many student packages
     student: Mapped["User"] = relationship(
         back_populates="student_packages",
@@ -266,11 +299,13 @@ class StudentPackage(db.Model):
     # One package to many student_packages
     package: Mapped["Package"] = relationship(
         back_populates="student_packages",
+        overlaps="lesson_type,student_packages",
     )
 
     # One lesson_type to many student_packages
     lesson_type: Mapped["LessonType"] = relationship(
         back_populates="student_packages",
+        overlaps="package,student_packages",
     )
 
     # Many transactions to one student package
@@ -300,11 +335,23 @@ class CreditTransaction(db.Model):
             name="ck_credit_transactions_description",
         ),
 
+        CheckConstraint(
+            """
+            length(trim(idempotency_key)) > 0
+            """,
+            name="ck_credit_transactions_idempotency_key",
+        ),
+
         # Enforce the permitted credit direction for each operation.
         CheckConstraint(
             f"""
             (
                 transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}' 
+                AND amount > 0
+            )
+            OR
+            (
+                transaction_type = '{CreditTransactionType.GRANT_FREE_PACKAGE.value}'
                 AND amount > 0
             )
             OR
@@ -341,7 +388,7 @@ class CreditTransaction(db.Model):
             AND source IN (
                 '{CreditTransactionSource.STUDENT.value}',
                 '{CreditTransactionSource.ADMIN.value}',
-                '{CreditTransactionSource.SYSTEM.value}',
+                '{CreditTransactionSource.SYSTEM.value}'
             )
         )
         OR
@@ -353,6 +400,17 @@ class CreditTransaction(db.Model):
             AND lesson_id IS NULL
             AND payment_id IS NOT NULL
             AND source = '{CreditTransactionSource.PAYMENT_PROVIDER.value}'
+        )
+        OR
+        (
+            transaction_type = '{CreditTransactionType.GRANT_FREE_PACKAGE.value}'
+            AND lesson_id IS NULL
+            AND payment_id IS NULL
+            AND source IN (
+                '{CreditTransactionSource.STUDENT.value}',
+                '{CreditTransactionSource.ADMIN.value}',
+                '{CreditTransactionSource.SYSTEM.value}'
+            )
         )
         OR 
         (
@@ -403,14 +461,24 @@ class CreditTransaction(db.Model):
 
         # One initial package purchase.
         Index(
-            "uq_credit_transactions_one_package_purchase",
+            "uq_credit_transactions_one_package_acquisition",
             "student_package_id",
             unique=True,
             postgresql_where=text(
-                f"transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}'"
+                """
+                transaction_type IN (
+                    'purchase_package',
+                    'grant_free_package'
+                )
+                """
             ),
             sqlite_where=text(
-                f"transaction_type = '{CreditTransactionType.PURCHASE_PACKAGE.value}'"
+                """
+                transaction_type IN (
+                    'purchase_package',
+                    'grant_free_package'
+                )
+                """
             ),
         ),
 

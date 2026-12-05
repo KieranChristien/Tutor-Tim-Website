@@ -15,7 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
-    func,
+    func, text, Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -51,6 +51,21 @@ class PaymentStatus(StrEnum):
     REFUNDED = "refunded"
 
 
+class PaymentRefundStatus(StrEnum):
+    PENDING = "pending"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class PaymentWebhookStatus(StrEnum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    PROCESSED = "processed"
+    IGNORED = "ignored"
+    DEAD_LETTER = "dead_letter"
+
+
 class Payment(db.Model):
     __tablename__ = "payments"
 
@@ -60,12 +75,22 @@ class Payment(db.Model):
             name="ck_payments_positive_amount",
         ),
         CheckConstraint(
-            "length(trim(currency)) = 3",
-            name="ck_payments_currency_length",
+            """
+            length(trim(currency)) = 3
+            AND length(currency) = 3
+            AND currency = upper(currency)
+            """,
+            name="ck_payments_currency_format",
         ),
         CheckConstraint(
-            "length(trim(provider_reference)) > 0 OR provider_reference IS NULL",
-            name="ck_payments_failure_provider_reference",
+            "provider_reference IS NULL "
+            "OR length(trim(provider_reference)) > 0",
+            name="ck_payments_provider_reference_not_empty",
+        ),
+        CheckConstraint(
+            "checkout_url IS NULL "
+            "OR length(trim(checkout_url)) > 0",
+            name="ck_payments_checkout_url_not_empty",
         ),
         CheckConstraint(
             "length(trim(failure_reason)) > 0 OR failure_reason IS NULL",
@@ -122,14 +147,42 @@ class Payment(db.Model):
             name="ck_payments_paid_at_status",
         ),
         CheckConstraint(
-            "length(currency) = 3 AND currency = upper(currency)",
-            name="ck_payments_currency_format",
+            "length(trim(idempotency_key)) > 0",
+            name="ck_payments_idempotency_key_not_empty",
         ),
 
         UniqueConstraint(
             "provider",
             "provider_reference",
             name="uq_payments_provider_reference",
+        ),
+
+        Index(
+            "uq_payments_one_active_payment_per_package",
+            "student_package_id",
+            unique=True,
+            postgresql_where=text(
+                f"""
+                status IN (
+                    '{PaymentStatus.PENDING.value}',
+                    '{PaymentStatus.PROCESSING.value}',
+                    '{PaymentStatus.SUCCEEDED.value}',
+                    '{PaymentStatus.PARTIALLY_REFUNDED.value}',
+                    '{PaymentStatus.REFUNDED.value}',
+                )
+                """
+            ),
+            sqlite_where=text(
+                f"""
+                status IN (
+                    '{PaymentStatus.PENDING.value}',
+                    '{PaymentStatus.PROCESSING.value}',
+                    '{PaymentStatus.SUCCEEDED.value}',
+                    '{PaymentStatus.PARTIALLY_REFUNDED.value}',
+                    '{PaymentStatus.REFUNDED.value}',
+                )
+                """
+            ),
         ),
     )
 
@@ -230,6 +283,16 @@ class Payment(db.Model):
         back_populates="created_payments",
     )
 
+    refunds: Mapped[list["PaymentRefund"]] = relationship(
+        back_populates="payment",
+        order_by="PaymentRefund.id",
+    )
+
+    webhook_events: Mapped[list["PaymentWebhookEvent"]] = relationship(
+        back_populates="payment",
+        order_by="PaymentWebhookEvent.received_at",
+    )
+
     # One payment to many credit transactions
     credit_transactions: Mapped[list["CreditTransaction"]] = relationship(
         foreign_keys="CreditTransaction.payment_id",
@@ -238,7 +301,131 @@ class Payment(db.Model):
     )
 
 
+class PaymentRefund(db.Model):
+    """A single refund operation against a payment."""
+
+    __tablename__ = "payment_refunds"
+
+    __table_args__ = (
+        CheckConstraint(
+            "amount > 0",
+            name="ck_payment_refunds_positive_amount",
+        ),
+        CheckConstraint(
+            """
+            length(currency) = 3
+            AND currency = upper(currency)
+            AND length(trim(currency)) = 3
+            """,
+            name="ck_payment_refunds_currency_format",
+        ),
+        CheckConstraint(
+            "length(trim(idempotency_key)) > 0",
+            name="ck_payment_refunds_idempotency_key",
+        ),
+        CheckConstraint(
+            """
+            provider_refund_reference IS NULL
+            OR length(trim(provider_refund_reference)) > 0
+            """,
+            name="ck_payment_refunds_provider_reference",
+        ),
+        CheckConstraint(
+            """
+            failure_reason IS NULL
+            OR length(trim(failure_reason)) > 0
+            """,
+            name="ck_payment_refunds_failure_reason",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                status = '{PaymentRefundStatus.SUCCEEDED.value}'
+                AND succeeded_at IS NOT NULL
+            )
+            OR
+            (
+                status <> '{PaymentRefundStatus.SUCCEEDED.value}'
+                AND succeeded_at IS NULL
+            )
+            """,
+            name="ck_payment_refunds_succeeded_at_status",
+        ),
+
+        UniqueConstraint(
+            "provider",
+            "provider_refund_reference",
+            name="uq_payment_refunds_provider_reference",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+    )
+
+    payment_id: Mapped[int] = mapped_column(
+        ForeignKey("payments.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
+    provider: Mapped[PaymentProvider] = mapped_column(
+        nullable=False,
+    )
+
+    provider_refund_reference: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+    )
+
+    idempotency_key: Mapped[str] = mapped_column(
+        String(120),
+        nullable=False,
+        unique=True,
+    )
+
+    amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        nullable=False,
+    )
+
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        nullable=False,
+    )
+
+    status: Mapped[PaymentRefundStatus] = mapped_column(
+        nullable=False,
+        default=PaymentRefundStatus.PENDING,
+        server_default=PaymentRefundStatus.PENDING.value,
+    )
+
+    failure_reason: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    succeeded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    payment: Mapped["Payment"] = relationship(
+        back_populates="refunds",
+    )
+
+
 class PaymentWebhookEvent(db.Model):
+    """Durable inbox record for an authenticated provider event."""
+
     __tablename__ = "payment_webhook_events"
 
     __table_args__ = (
@@ -247,12 +434,81 @@ class PaymentWebhookEvent(db.Model):
             name="ck_payment_webhook_events_provider_event_id",
         ),
         CheckConstraint(
-            "length(trim(event_type)) > 0 OR event_type",
+            "length(trim(event_type)) > 0",
             name="ck_payment_webhook_events_event_type",
         ),
         CheckConstraint(
-            "length(trim(processing_error)) > 0 OR processing_error IS NULL",
-            name="ck_payment_webhook_events_processing_error",
+            "length(payload_hash) = 64 "
+            "AND payload_hash = lower(payload_hash)",
+            name="ck_payment_webhook_events_payload_hash",
+        ),
+        CheckConstraint(
+            "length(trim(lease_owner)) > 0 OR lease_owner IS NULL",
+            name="ck_payment_webhook_events_lease_owner",
+        ),
+        CheckConstraint(
+            "processing_error IS NULL "
+            "OR length(trim(processing_error)) > 0",
+            name="ck_payment_webhook_events_last_error",
+        ),
+        CheckConstraint(
+            "attempts >= 0 "
+            "AND max_attempts > 0 "
+            "AND attempts <= max_attempts",
+            name="ck_payment_webhook_events_attempt_limits",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                status = '{PaymentWebhookStatus.PROCESSING.value}'
+                AND lease_owner IS NOT NULL
+                AND lease_token IS NOT NULL
+                AND lease_expires_at IS NOT NULL
+            )
+            OR
+            (
+                status <> '{PaymentWebhookStatus.PROCESSING.value}'
+                AND lease_owner IS NULL
+                AND lease_token IS NULL
+                AND lease_expires_at IS NULL
+            )
+            """,
+            name="ck_payment_webhook_events_lease_state",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                status = '{PaymentWebhookStatus.PROCESSED.value}'
+                AND processed_at IS NOT NULL
+                AND ignored_at IS NULL
+                AND dead_lettered_at IS NULL
+            )
+            OR
+            (
+                status = '{PaymentWebhookStatus.IGNORED.value}'
+                AND processed_at IS NULL
+                AND ignored_at IS NOT NULL
+                AND dead_lettered_at IS NULL
+            )
+            OR
+            (
+                status = '{PaymentWebhookStatus.DEAD_LETTER.value}'
+                AND processed_at IS NULL
+                AND ignored_at IS NULL
+                AND dead_lettered_at IS NOT NULL
+            )
+            OR
+            (
+                status IN (
+                    '{PaymentWebhookStatus.PENDING.value}',
+                    '{PaymentWebhookStatus.PROCESSING.value}'
+                )
+                AND processed_at IS NULL
+                AND ignored_at IS NULL
+                AND dead_lettered_at IS NULL
+            )
+            """,
+            name="ck_payment_webhook_events_terminal_timestamps",
         ),
 
         UniqueConstraint(
@@ -260,11 +516,32 @@ class PaymentWebhookEvent(db.Model):
             "provider_event_id",
             name="uq_payment_webhook_provider_event",
         ),
+
+        Index(
+            "ix_payment_webhook_events_ready",
+            "available_at",
+            "id",
+            postgresql_where=text(f"status = '{PaymentWebhookStatus.PENDING.value}'"),
+            sqlite_where=text(f"status = '{PaymentWebhookStatus.PENDING.value}'"),
+        ),
+        Index(
+            "ix_payment_webhook_events_expired_lease",
+            "lease_expires_at",
+            "id",
+            postgresql_where=text(f"status = '{PaymentWebhookStatus.PROCESSING.value}'"),
+            sqlite_where=text(f"status = '{PaymentWebhookStatus.PROCESSING.value}'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(
         Integer,
         primary_key=True,
+    )
+
+    payment_id: Mapped[int | None] = mapped_column(
+        ForeignKey("payments.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
     )
 
     provider: Mapped[PaymentProvider] = mapped_column(
@@ -286,6 +563,36 @@ class PaymentWebhookEvent(db.Model):
         nullable=False,
     )
 
+    payload_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+    )
+
+    signature_verified_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+    )
+
+    status: Mapped[PaymentWebhookStatus] = mapped_column(
+        nullable=False,
+        default=PaymentWebhookStatus.PENDING,
+        server_default=PaymentWebhookStatus.PENDING.value,
+    )
+
+    attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+
+    max_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=12,
+        server_default="12",
+    )
+
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -293,12 +600,54 @@ class PaymentWebhookEvent(db.Model):
         server_default=func.now(),
     )
 
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
+    )
+
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    lease_owner: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    lease_token: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+    )
+
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     processed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
 
-    processing_error: Mapped[str | None] = mapped_column(
+    ignored_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    dead_lettered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_error: Mapped[str | None] = mapped_column(
+        "processing_error",
         Text,
         nullable=True,
+    )
+
+    payment: Mapped["Payment | None"] = relationship(
+        back_populates="webhook_events",
     )

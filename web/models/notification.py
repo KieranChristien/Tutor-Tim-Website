@@ -9,10 +9,12 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     JSON,
+    Index,
     Integer,
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,8 +50,64 @@ class Notification(db.Model):
             name="ck_notifications_last_error",
         ),
         CheckConstraint(
+            """length(trim(idempotency_key)) > 0""",
+            name="ck_notifications_idempotency_key",
+        ),
+        CheckConstraint(
             "attempts >= 0",
             name="ck_notifications_attempts",
+        ),
+        CheckConstraint(
+            "length(trim(template_key)) > 0",
+            name="ck_notifications_template_key",
+        ),
+        CheckConstraint(
+            """
+            attempts >= 0
+            AND max_attempts > 0
+            AND attempts <= max_attempts
+            """,
+            name="ck_notifications_attempt_limits",
+        ),
+        CheckConstraint(
+            f"""
+        (
+            status = '{NotificationStatus.SENDING.value}'
+            AND lease_owner IS NOT NULL
+            AND lease_token IS NOT NULL
+            AND lease_expires_at IS NOT NULL
+        )
+        OR
+        (
+            status <> '{NotificationStatus.SENDING.value}'
+            AND lease_owner IS NULL
+            AND lease_token IS NULL
+            AND lease_expires_at IS NULL
+        )
+        """,
+            name="ck_notifications_lease_state",
+        ),
+        CheckConstraint(
+            f"""
+        (
+            status = '{NotificationStatus.SENT.value}'
+            AND sent_at IS NOT NULL
+        )
+        OR
+        (
+            status <> '{NotificationStatus.SENT.value}'
+            AND sent_at IS NULL
+        )
+        """,
+            name="ck_notifications_sent_at_status",
+        ),
+
+        Index(
+            "ix_notifications_ready",
+            "scheduled_at",
+            "id",
+            postgresql_where=text("status = 'pending'"),
+            sqlite_where=text("status = 'pending'"),
         ),
     )
 
@@ -100,6 +158,33 @@ class Notification(db.Model):
         nullable=False,
         default=0,
         server_default="0",
+    )
+
+    max_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=8,
+        server_default="8",
+    )
+
+    last_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    lease_owner: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    lease_token: Mapped[str | None] = mapped_column(
+        String(36),
+        nullable=True,
+    )
+
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     scheduled_at: Mapped[datetime | None] = mapped_column(
