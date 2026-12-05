@@ -5,12 +5,12 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 
 from web import db
-from web.models.notification import Notification
-from web.models.outbox import OutboxEvent
-from web.models.payment import PaymentWebhookEvent
+from web.models.notification import Notification, NotificationStatus
+from web.models.outbox import OutboxEvent, OutboxStatus
+from web.models.payment import PaymentWebhookEvent, PaymentWebhookStatus
 
 DEFAULT_LEASE_SECONDS = 60
 DEFAULT_BASE_RETRY_SECONDS = 5
@@ -22,15 +22,11 @@ class QueueLeaseError(Exception):
 
 
 class LeaseLostError(QueueLeaseError):
-    """Raised when a worker no longer owns the job lease."""
+    """Raised when a worker no longer owns a queue item."""
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _new_lease_token() -> str:
-    return str(uuid.uuid4())
 
 
 def _retry_delay(
@@ -39,12 +35,8 @@ def _retry_delay(
         base_seconds: int = DEFAULT_BASE_RETRY_SECONDS,
         max_seconds: int = DEFAULT_MAX_RETRY_SECONDS,
 ) -> int:
-    """Return capped exponential backoff with jitter."""
-
     exponent = max(0, attempts - 1)
     delay = min(max_seconds, base_seconds * (2 ** exponent))
-
-    # Jitter avoids many failed jobs being retried at exactly the same time.
     return max(1, int(delay * random.uniform(0.8, 1.2)))
 
 
@@ -71,66 +63,97 @@ def _claim_rows(
         *,
         batch_size: int,
         lease_seconds: int,
-        pending_status: str,
-        retry_status: str,
-        processing_status: str,
+        worker_id: str,
+        pending_status: Any,
+        processing_status: Any,
+        terminal_status: Any,
+        schedule_field: str,
+        creation_field: str,
+        not_before_field: str | None = None,
+        terminal_timestamp_field: str | None,
 ) -> list[tuple[Any, str]]:
     """
-    Claim eligible queue rows using row-level locks.
+    Claim ready items and reclaim expired leases.
 
-    This requires a database that supports SELECT FOR UPDATE SKIP LOCKED,
-    such as PostgreSQL. SQLite is not suitable for production queue
-    concurrency.
+    Rows at their attempt limit are moved to their terminal state rather
+    than being claimed again.
+
+    Requires PostgreSQL (or another database supporting FOR UPDATE
+    SKIP LOCKED) for safe concurrent workers.
     """
 
     _validate_batch_size(batch_size)
     _validate_lease_seconds(lease_seconds)
 
+    if not isinstance(worker_id, str) or not worker_id.strip():
+        raise ValueError("worker_id must be a non-empty string.")
+
+    if len(worker_id) > 100:
+        raise ValueError("worker_id cannot exceed 100 characters.")
+
     now = _now()
+    schedule_column = getattr(model, schedule_field)
+    creation_column = getattr(model, creation_field)
+    not_before_column = (
+        getattr(model, not_before_field)
+        if not_before_field is not None
+        else None
+    )
 
-    eligible = or_(
-        (
-                model.status.in_([pending_status, retry_status])
-                & (
-                        model.next_attempt_at.is_(None)
-                        | (model.next_attempt_at <= now)
-                )
+    ready_pending = and_(
+        model.status == pending_status,
+        or_(
+            schedule_column.is_(None),
+            schedule_column <= now,
         ),
-        (
-                (model.status == processing_status)
-                & (
-                        model.lease_expires_at.is_(None)
-                        | (model.lease_expires_at <= now)
+        *(
+            [
+                or_(
+                    not_before_column.is_(None),
+                    not_before_column <= now,
                 )
+            ]
+            if not_before_column is not None
+            else []
         ),
     )
 
-    created_column = (
-            getattr(model, "created_at", None)
-            or getattr(model, "received_at", None)
+    expired_processing = and_(
+        model.status == processing_status,
+        or_(
+            model.lease_expires_at.is_(None),
+            model.lease_expires_at <= now,
+        ),
     )
-
-    if created_column is None:
-        raise QueueLeaseError(
-            f"{model.__name__} has no queue creation timestamp column."
-        )
 
     statement = (
         select(model)
-        .where(eligible)
-        .order_by(created_column, model.id)
+        .where(or_(ready_pending, expired_processing))
+        .order_by(creation_column, model.id)
         .limit(batch_size)
         .with_for_update(skip_locked=True)
     )
 
-    rows = db.session.scalars(statement).all()
-
+    rows = list(db.session.scalars(statement).all())
     claimed: list[tuple[Any, str]] = []
 
     for row in rows:
-        token = _new_lease_token()
+        # A worker may have crashed on its final permitted attempt.
+        if row.attempts >= row.max_attempts:
+            row.status = terminal_status
+            row.lease_owner = None
+            row.lease_token = None
+            row.lease_expires_at = None
+
+            if terminal_timestamp_field is not None:
+                setattr(row, terminal_timestamp_field, now)
+
+            continue
+
+        token = str(uuid.uuid4())
 
         row.status = processing_status
+        row.lease_owner = worker_id
         row.lease_token = token
         row.lease_expires_at = now + timedelta(seconds=lease_seconds)
         row.attempts += 1
@@ -144,65 +167,72 @@ def _claim_rows(
 
 def claim_outbox_events(
         *,
+        worker_id: str,
         batch_size: int = 10,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> list[tuple[OutboxEvent, str]]:
-    """Claim pending, retryable or expired outbox events."""
-
     return _claim_rows(
         OutboxEvent,
         batch_size=batch_size,
         lease_seconds=lease_seconds,
-        pending_status="pending",
-        retry_status="retry",
-        processing_status="processing",
+        worker_id=worker_id,
+        pending_status=OutboxStatus.PENDING,
+        processing_status=OutboxStatus.PROCESSING,
+        terminal_status=OutboxStatus.DEAD_LETTER,
+        schedule_field="available_at",
+        creation_field="created_at",
+        terminal_timestamp_field="dead_lettered_at",
     )
 
 
 def claim_payment_webhooks(
         *,
+        worker_id: str,
         batch_size: int = 10,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> list[tuple[PaymentWebhookEvent, str]]:
-    """Claim pending, retryable or expired verified webhooks."""
-
     return _claim_rows(
         PaymentWebhookEvent,
         batch_size=batch_size,
         lease_seconds=lease_seconds,
-        pending_status="pending",
-        retry_status="retry",
-        processing_status="processing",
+        worker_id=worker_id,
+        pending_status=PaymentWebhookStatus.PENDING,
+        processing_status=PaymentWebhookStatus.PROCESSING,
+        terminal_status=PaymentWebhookStatus.DEAD_LETTER,
+        schedule_field="available_at",
+        creation_field="received_at",
+        terminal_timestamp_field="dead_lettered_at",
     )
 
 
 def claim_notifications(
         *,
+        worker_id: str,
         batch_size: int = 10,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> list[tuple[Notification, str]]:
-    """Claim pending, retryable or expired notifications."""
-
     return _claim_rows(
         Notification,
         batch_size=batch_size,
         lease_seconds=lease_seconds,
-        pending_status="pending",
-        retry_status="retry",
-        processing_status="sending",
+        worker_id=worker_id,
+        pending_status=NotificationStatus.PENDING,
+        processing_status=NotificationStatus.SENDING,
+        terminal_status=NotificationStatus.FAILED,
+        schedule_field="available_at",
+        not_before_field="scheduled_at",
+        creation_field="created_at",
+        terminal_timestamp_field=None,
     )
 
 
-def _renew_lease(
+def _get_owned_row(
         model: type,
         *,
         row_id: int,
         lease_token: str,
-        lease_seconds: int,
-        expected_status: str,
-) -> None:
-    _validate_lease_seconds(lease_seconds)
-
+        expected_status: Any,
+) -> Any:
     row = db.session.scalar(
         select(model)
         .where(model.id == row_id)
@@ -216,7 +246,27 @@ def _renew_lease(
             or row.lease_expires_at is None
             or row.lease_expires_at <= _now()
     ):
-        raise LeaseLostError("The worker no longer owns this job.")
+        raise LeaseLostError("The worker no longer owns this queue item.")
+
+    return row
+
+
+def _renew_lease(
+        model: type,
+        *,
+        row_id: int,
+        lease_token: str,
+        lease_seconds: int,
+        expected_status: Any,
+) -> None:
+    _validate_lease_seconds(lease_seconds)
+
+    row = _get_owned_row(
+        model,
+        row_id=row_id,
+        lease_token=lease_token,
+        expected_status=expected_status,
+    )
 
     row.lease_expires_at = _now() + timedelta(seconds=lease_seconds)
     db.session.flush()
@@ -233,7 +283,7 @@ def renew_outbox_lease(
         row_id=event_id,
         lease_token=lease_token,
         lease_seconds=lease_seconds,
-        expected_status="processing",
+        expected_status=OutboxStatus.PROCESSING,
     )
 
 
@@ -248,7 +298,7 @@ def renew_webhook_lease(
         row_id=event_id,
         lease_token=lease_token,
         lease_seconds=lease_seconds,
-        expected_status="processing",
+        expected_status=PaymentWebhookStatus.PROCESSING,
     )
 
 
@@ -263,72 +313,55 @@ def renew_notification_lease(
         row_id=notification_id,
         lease_token=lease_token,
         lease_seconds=lease_seconds,
-        expected_status="sending",
+        expected_status=NotificationStatus.SENDING,
     )
 
 
-def _complete(
-        model: type,
-        *,
-        row_id: int,
-        lease_token: str,
-        expected_status: str,
-        completed_status: str,
-        processed_field: str,
-) -> None:
-    row = db.session.scalar(
-        select(model)
-        .where(model.id == row_id)
-        .with_for_update()
-    )
-
-    if (
-            row is None
-            or row.status != expected_status
-            or row.lease_token != lease_token
-    ):
-        raise LeaseLostError("The worker no longer owns this job.")
-
-    setattr(row, "status", completed_status)
-    setattr(row, processed_field, _now())
-
+def _clear_lease(row: Any) -> None:
+    row.lease_owner = None
     row.lease_token = None
     row.lease_expires_at = None
-
-    if hasattr(row, "last_error"):
-        row.last_error = None
-    elif hasattr(row, "processing_error"):
-        row.processing_error = None
-
-    db.session.flush()
 
 
 def complete_outbox_event(
         event_id: int,
         lease_token: str,
 ) -> None:
-    _complete(
+    row = _get_owned_row(
         OutboxEvent,
         row_id=event_id,
         lease_token=lease_token,
-        expected_status="processing",
-        completed_status="sent",
-        processed_field="processed_at",
+        expected_status=OutboxStatus.PROCESSING,
     )
+
+    row.status = OutboxStatus.PROCESSED
+    row.processed_at = _now()
+    row.last_error = None
+    _clear_lease(row)
+
+    db.session.flush()
 
 
 def complete_notification(
         notification_id: int,
         lease_token: str,
+        *,
+        provider_message_id: str | None = None,
 ) -> None:
-    _complete(
+    row = _get_owned_row(
         Notification,
         row_id=notification_id,
         lease_token=lease_token,
-        expected_status="sending",
-        completed_status="sent",
-        processed_field="sent_at",
+        expected_status=NotificationStatus.SENDING,
     )
+
+    row.status = NotificationStatus.SENT
+    row.sent_at = _now()
+    row.last_error = None
+    row.provider_message_id = provider_message_id
+    _clear_lease(row)
+
+    db.session.flush()
 
 
 def _retry(
@@ -336,51 +369,46 @@ def _retry(
         *,
         row_id: int,
         lease_token: str,
-        expected_status: str,
-        retry_status: str,
-        dead_status: str,
+        expected_status: Any,
+        pending_status: Any,
+        terminal_status: Any,
+        schedule_field: str,
         error: str,
-        max_attempts: int,
+        terminal_timestamp_field: str | None,
 ) -> bool:
     """
-    Release a failed job and schedule a retry.
+    Release a failed item.
 
-    Returns True when the job will be retried, False when it is dead-lettered.
+    Returns True if it was scheduled for retry, False if it became terminal.
     """
 
     if not isinstance(error, str) or not error.strip():
         error = "Unspecified queue processing error."
 
-    row = db.session.scalar(
-        select(model)
-        .where(model.id == row_id)
-        .with_for_update()
+    row = _get_owned_row(
+        model,
+        row_id=row_id,
+        lease_token=lease_token,
+        expected_status=expected_status,
     )
 
-    if (
-            row is None
-            or row.status != expected_status
-            or row.lease_token != lease_token
-    ):
-        raise LeaseLostError("The worker no longer owns this job.")
+    row.last_error = error[:4000]
+    _clear_lease(row)
 
-    if hasattr(row, "last_error"):
-        row.last_error = error[:4000]
-    elif hasattr(row, "processing_error"):
-        row.processing_error = error[:4000]
+    if row.attempts >= row.max_attempts:
+        row.status = terminal_status
 
-    row.lease_token = None
-    row.lease_expires_at = None
+        if terminal_timestamp_field is not None:
+            setattr(row, terminal_timestamp_field, _now())
 
-    if row.attempts >= min(row.max_attempts, max_attempts):
-        row.status = dead_status
-        row.next_attempt_at = None
         db.session.flush()
         return False
 
-    row.status = retry_status
-    row.next_attempt_at = _now() + timedelta(
-        seconds=_retry_delay(row.attempts)
+    row.status = pending_status
+    setattr(
+        row,
+        schedule_field,
+        _now() + timedelta(seconds=_retry_delay(row.attempts)),
     )
 
     db.session.flush()
@@ -396,11 +424,12 @@ def retry_outbox_event(
         OutboxEvent,
         row_id=event_id,
         lease_token=lease_token,
-        expected_status="processing",
-        retry_status="retry",
-        dead_status="dead_letter",
+        expected_status=OutboxStatus.PROCESSING,
+        pending_status=OutboxStatus.PENDING,
+        terminal_status=OutboxStatus.DEAD_LETTER,
+        schedule_field="available_at",
         error=error,
-        max_attempts=12,
+        terminal_timestamp_field="dead_lettered_at",
     )
 
 
@@ -413,11 +442,12 @@ def retry_payment_webhook(
         PaymentWebhookEvent,
         row_id=event_id,
         lease_token=lease_token,
-        expected_status="processing",
-        retry_status="retry",
-        dead_status="dead_letter",
+        expected_status=PaymentWebhookStatus.PROCESSING,
+        pending_status=PaymentWebhookStatus.PENDING,
+        terminal_status=PaymentWebhookStatus.DEAD_LETTER,
+        schedule_field="available_at",
         error=error,
-        max_attempts=12,
+        terminal_timestamp_field="dead_lettered_at",
     )
 
 
@@ -430,11 +460,12 @@ def retry_notification(
         Notification,
         row_id=notification_id,
         lease_token=lease_token,
-        expected_status="sending",
-        retry_status="retry",
-        dead_status="dead_letter",
+        expected_status=NotificationStatus.SENDING,
+        pending_status=NotificationStatus.PENDING,
+        terminal_status=NotificationStatus.FAILED,
+        schedule_field="available_at",
         error=error,
-        max_attempts=8,
+        terminal_timestamp_field=None,
     )
 
 
@@ -445,40 +476,25 @@ def process_payment_webhook_transaction(
         processor,
 ) -> None:
     """
-    Process a webhook and acknowledge it in one database transaction.
-
-    `processor` is a callable that receives the locked PaymentWebhookEvent.
-    It must only perform database work. It must not call a payment provider,
-    send email, or commit.
-
-    If the processor raises, the caller must roll back. The webhook remains
-    unacknowledged and can be retried after the lease expires or is released.
+    Run the webhook's database changes and acknowledgement in one
+    transaction. The caller commits or rolls back.
     """
 
-    event = db.session.scalar(
-        select(PaymentWebhookEvent)
-        .where(PaymentWebhookEvent.id == event_id)
-        .with_for_update()
+    event = _get_owned_row(
+        PaymentWebhookEvent,
+        row_id=event_id,
+        lease_token=lease_token,
+        expected_status=PaymentWebhookStatus.PROCESSING,
     )
 
-    if (
-            event is None
-            or event.status != "processing"
-            or event.lease_token != lease_token
-    ):
-        raise LeaseLostError("The worker no longer owns this webhook.")
-
     if event.signature_verified_at is None:
-        raise QueueLeaseError(
-            "An unverified webhook cannot be processed."
-        )
+        raise QueueLeaseError("An unverified webhook cannot be processed.")
 
     processor(event)
 
-    event.status = "processed"
+    event.status = PaymentWebhookStatus.PROCESSED
     event.processed_at = _now()
-    event.processing_error = None
-    event.lease_token = None
-    event.lease_expires_at = None
+    event.last_error = None
+    _clear_lease(event)
 
     db.session.flush()

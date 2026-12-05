@@ -168,7 +168,7 @@ class Payment(db.Model):
                     '{PaymentStatus.PROCESSING.value}',
                     '{PaymentStatus.SUCCEEDED.value}',
                     '{PaymentStatus.PARTIALLY_REFUNDED.value}',
-                    '{PaymentStatus.REFUNDED.value}',
+                    '{PaymentStatus.REFUNDED.value}'
                 )
                 """
             ),
@@ -179,7 +179,7 @@ class Payment(db.Model):
                     '{PaymentStatus.PROCESSING.value}',
                     '{PaymentStatus.SUCCEEDED.value}',
                     '{PaymentStatus.PARTIALLY_REFUNDED.value}',
-                    '{PaymentStatus.REFUNDED.value}',
+                    '{PaymentStatus.REFUNDED.value}'
                 )
                 """
             ),
@@ -332,24 +332,49 @@ class PaymentRefund(db.Model):
         ),
         CheckConstraint(
             """
+            reason IS NULL
+            OR length(trim(reason)) > 0
+            """,
+            name="ck_payment_refunds_reason",
+        ),
+        CheckConstraint(
+            """
             failure_reason IS NULL
             OR length(trim(failure_reason)) > 0
             """,
             name="ck_payment_refunds_failure_reason",
         ),
         CheckConstraint(
+            """
+            succeeded_at >= created_at
+            AND failed_at >= created_at
+            """,
+            name="ck_payment_refunds_maintain_chronology",
+        ),
+        CheckConstraint(
             f"""
             (
                 status = '{PaymentRefundStatus.SUCCEEDED.value}'
                 AND succeeded_at IS NOT NULL
+                AND failed_at IS NULL
             )
             OR
             (
-                status <> '{PaymentRefundStatus.SUCCEEDED.value}'
+                status = '{PaymentRefundStatus.FAILED.value}'
                 AND succeeded_at IS NULL
+                AND failed_at IS NOT NULL
+            )
+            OR
+            (
+                status IN (
+                    '{PaymentRefundStatus.PENDING.value}',
+                    '{PaymentRefundStatus.CANCELLED.value}'
+                )
+                AND succeeded_at IS NULL
+                AND failed_at IS NULL
             )
             """,
-            name="ck_payment_refunds_succeeded_at_status",
+            name="ck_payment_refunds_terminal_timestamps",
         ),
 
         UniqueConstraint(
@@ -401,6 +426,13 @@ class PaymentRefund(db.Model):
         server_default=PaymentRefundStatus.PENDING.value,
     )
 
+    # Explanation of why the refund was requested.
+    reason: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    # Explanation of why the provider rejected or failed the refund.
     failure_reason: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,
@@ -414,6 +446,11 @@ class PaymentRefund(db.Model):
     )
 
     succeeded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    failed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
     )
