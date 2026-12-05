@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 
 from web import db
 from web.models.notification import Notification, NotificationStatus
@@ -469,32 +469,80 @@ def retry_notification(
     )
 
 
-def process_payment_webhook_transaction(
+def load_payment_webhook_for_processing(
         *,
         event_id: int,
         lease_token: str,
-        processor,
-) -> None:
+) -> PaymentWebhookEvent:
     """
-    Run the webhook's database changes and acknowledgement in one
-    transaction. The caller commits or rolls back.
+    Load a webhook without locking its row for the duration of processing.
+
+    The worker's heartbeat must be able to update lease_expires_at while
+    the webhook handler is running.
     """
 
-    event = _get_owned_row(
-        PaymentWebhookEvent,
-        row_id=event_id,
-        lease_token=lease_token,
-        expected_status=PaymentWebhookStatus.PROCESSING,
+    event = db.session.scalar(
+        select(PaymentWebhookEvent)
+        .where(PaymentWebhookEvent.id == event_id)
+        .execution_options(populate_existing=True)
     )
 
+    if (
+            event is None
+            or event.status != PaymentWebhookStatus.PROCESSING
+            or event.lease_token != lease_token
+            or event.lease_expires_at is None
+            or event.lease_expires_at <= _now()
+    ):
+        raise LeaseLostError(
+            "The worker no longer owns this payment webhook."
+        )
+
     if event.signature_verified_at is None:
-        raise QueueLeaseError("An unverified webhook cannot be processed.")
+        raise QueueLeaseError(
+            "An unverified webhook cannot be processed."
+        )
 
-    processor(event)
+    return event
 
-    event.status = PaymentWebhookStatus.PROCESSED
-    event.processed_at = _now()
-    event.last_error = None
-    _clear_lease(event)
+
+def complete_payment_webhook(
+        event_id: int,
+        lease_token: str,
+) -> None:
+    """
+    Acknowledge a webhook only if the worker still owns a live lease.
+
+    This is a conditional UPDATE rather than a previously acquired
+    row lock, allowing lease renewal during the handler.
+    """
+
+    completed_at = _now()
+
+    statement = (
+        update(PaymentWebhookEvent)
+        .where(
+            PaymentWebhookEvent.id == event_id,
+            PaymentWebhookEvent.status == PaymentWebhookStatus.PROCESSING,
+            PaymentWebhookEvent.lease_token == lease_token,
+            PaymentWebhookEvent.lease_expires_at > completed_at,
+        )
+        .values(
+            status=PaymentWebhookStatus.PROCESSED,
+            processed_at=completed_at,
+            last_error=None,
+            lease_owner=None,
+            lease_token=None,
+            lease_expires_at=None,
+        )
+        .execution_options(synchronize_session="fetch")
+    )
+
+    result = db.session.execute(statement)
+
+    if result.rowcount != 1:
+        raise LeaseLostError(
+            "The webhook lease expired or was claimed by another worker."
+        )
 
     db.session.flush()

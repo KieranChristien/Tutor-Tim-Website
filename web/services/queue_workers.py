@@ -2,18 +2,28 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
+from threading import Event, Thread
+from typing import Any, TypeVar
+
+from flask import current_app
 
 from web import db
 from web.models.notification import Notification
 from web.models.outbox import OutboxEvent
 from web.models.payment import PaymentWebhookEvent
 from web.services.queue_leases import (
+    DEFAULT_LEASE_SECONDS,
+    LeaseLostError,
     claim_notifications,
     claim_outbox_events,
     claim_payment_webhooks,
     complete_notification,
     complete_outbox_event,
-    process_payment_webhook_transaction,
+    complete_payment_webhook,
+    load_payment_webhook_for_processing,
+    renew_notification_lease,
+    renew_outbox_lease,
+    renew_webhook_lease,
     retry_notification,
     retry_outbox_event,
     retry_payment_webhook,
@@ -25,9 +35,206 @@ OutboxHandler = Callable[[OutboxEvent], None]
 WebhookHandler = Callable[[PaymentWebhookEvent], None]
 NotificationHandler = Callable[[Notification], str | None]
 
+QueueItem = TypeVar("QueueItem")
+
 
 def _error_message(exc: Exception) -> str:
     return (str(exc).strip() or exc.__class__.__name__)[:4000]
+
+
+def _validate_batch_size(batch_size: int) -> None:
+    if (
+            not isinstance(batch_size, int)
+            or isinstance(batch_size, bool)
+            or not 1 <= batch_size <= 500
+    ):
+        raise ValueError("batch_size must be between 1 and 500.")
+
+
+def _heartbeat_interval_seconds(lease_seconds: int) -> float:
+    """
+    Renew approximately three times per lease period.
+
+    The minimum interval is one second.
+    """
+
+    return max(1.0, lease_seconds / 3.0)
+
+
+def _call_with_lease_heartbeat(
+        operation: Callable[[], Any],
+        *,
+        renew: Callable[[], None],
+        lease_seconds: int,
+        description: str,
+) -> Any:
+    """
+    Execute an operation while a background thread renews its lease.
+
+    The heartbeat thread gets its own Flask app context and SQLAlchemy
+    session. Do not pass ORM objects from the worker thread into it:
+    the renew callback should use only the row ID and lease token.
+    """
+
+    app = current_app._get_current_object()
+
+    stop_event = Event()
+    heartbeat_errors: list[Exception] = []
+
+    interval = _heartbeat_interval_seconds(lease_seconds)
+
+    def heartbeat_loop() -> None:
+        while not stop_event.wait(interval):
+            try:
+                with app.app_context():
+                    try:
+                        renew()
+                        db.session.commit()
+                    except Exception:
+                        db.session.rollback()
+                        raise
+
+            except Exception as exc:
+                heartbeat_errors.append(exc)
+
+                logger.exception(
+                    "Lease heartbeat failed for %s.",
+                    description,
+                )
+
+                return
+
+    heartbeat_thread = Thread(
+        target=heartbeat_loop,
+        name=f"lease-heartbeat-{description}",
+        daemon=True,
+    )
+
+    heartbeat_thread.start()
+
+    try:
+        result = operation()
+
+    finally:
+        # Stop and join before completing or retrying the queue item.
+        # This prevents the heartbeat racing with the acknowledgement.
+        stop_event.set()
+        heartbeat_thread.join()
+
+    if heartbeat_errors:
+        raise LeaseLostError(
+            f"The lease heartbeat failed for {description}."
+        ) from heartbeat_errors[0]
+
+    return result
+
+
+def _run_batch(
+        *,
+        queue_name: str,
+        worker_id: str,
+        batch_size: int,
+        lease_seconds: int,
+        claim_one: Callable[[], list[tuple[QueueItem, str]]],
+        process_one: Callable[[QueueItem, str], Any],
+        renew_one: Callable[[int, str], None],
+        complete_one: Callable[[int, str, Any], None],
+        retry_one: Callable[[int, str, str], bool],
+        processed_key: str,
+        terminal_key: str,
+) -> dict[str, int]:
+    """
+    Shared worker loop.
+
+    Exactly one item is claimed at a time. Its lease is renewed while
+    its handler runs, then it is completed or scheduled for retry.
+    """
+
+    _validate_batch_size(batch_size)
+
+    counts = {
+        "claimed": 0,
+        processed_key: 0,
+        "retried": 0,
+        terminal_key: 0,
+        "failed": 0,
+    }
+
+    for _ in range(batch_size):
+        # ----------------------------------------------------------
+        # Claim exactly one item.
+        # ----------------------------------------------------------
+
+        try:
+            claimed = claim_one()
+            db.session.commit()
+
+        except Exception:
+            db.session.rollback()
+            logger.exception("Could not claim %s.", queue_name)
+            counts["failed"] += 1
+            break
+
+        if not claimed:
+            break
+
+        item, token = claimed[0]
+        item_id = item.id
+
+        counts["claimed"] += 1
+
+        # ----------------------------------------------------------
+        # Process the item with an active heartbeat.
+        # ----------------------------------------------------------
+
+        try:
+            result = _call_with_lease_heartbeat(
+                lambda: process_one(item, token),
+                renew=lambda: renew_one(item_id, token),
+                lease_seconds=lease_seconds,
+                description=f"{queue_name}-{item_id}",
+            )
+
+            # The heartbeat has stopped and joined before this runs.
+            complete_one(item_id, token, result)
+
+            db.session.commit()
+            counts[processed_key] += 1
+
+        except Exception as exc:
+            db.session.rollback()
+
+            try:
+                will_retry = retry_one(
+                    item_id,
+                    token,
+                    _error_message(exc),
+                )
+
+                db.session.commit()
+
+                if will_retry:
+                    counts["retried"] += 1
+                else:
+                    counts[terminal_key] += 1
+
+            except Exception:
+                db.session.rollback()
+                counts["failed"] += 1
+
+                logger.exception(
+                    "Could not record failure for %s item %s.",
+                    queue_name,
+                    item_id,
+                )
+
+            logger.exception(
+                "%s item %s failed.",
+                queue_name,
+                item_id,
+            )
+
+    return counts
 
 
 def run_outbox_batch(
@@ -35,68 +242,42 @@ def run_outbox_batch(
         *,
         worker_id: str,
         batch_size: int = 10,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> dict[str, int]:
-    counts = {
-        "claimed": 0,
-        "processed": 0,
-        "retried": 0,
-        "dead_lettered": 0,
-        "failed": 0,
-    }
+    def process(event: OutboxEvent, token: str) -> None:
+        handler = handlers.get(event.event_type)
 
-    try:
-        claimed = claim_outbox_events(
+        if handler is None:
+            raise LookupError(
+                f"No outbox handler registered for {event.event_type!r}."
+            )
+
+        handler(event)
+
+    return _run_batch(
+        queue_name="outbox",
+        worker_id=worker_id,
+        batch_size=batch_size,
+        lease_seconds=lease_seconds,
+        claim_one=lambda: claim_outbox_events(
             worker_id=worker_id,
-            batch_size=batch_size,
-        )
-        counts["claimed"] = len(claimed)
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        logger.exception("Could not claim outbox events.")
-        counts["failed"] += 1
-        return counts
-
-    for event, token in claimed:
-        try:
-            handler = handlers.get(event.event_type)
-
-            if handler is None:
-                raise LookupError(
-                    f"No outbox handler registered for {event.event_type!r}."
-                )
-
-            # The handler may perform external I/O. It must be idempotent.
-            handler(event)
-
-            complete_outbox_event(event.id, token)
-            db.session.commit()
-            counts["processed"] += 1
-
-        except Exception as exc:
-            db.session.rollback()
-
-            try:
-                will_retry = retry_outbox_event(
-                    event.id,
-                    token,
-                    _error_message(exc),
-                )
-                db.session.commit()
-
-                counts["retried" if will_retry else "dead_lettered"] += 1
-
-            except Exception:
-                db.session.rollback()
-                counts["failed"] += 1
-                logger.exception(
-                    "Could not record failure for outbox event %s.",
-                    event.id,
-                )
-
-            logger.exception("Outbox event %s failed.", event.id)
-
-    return counts
+            batch_size=1,
+            lease_seconds=lease_seconds,
+        ),
+        process_one=process,
+        renew_one=lambda item_id, token: renew_outbox_lease(
+            item_id,
+            token,
+            lease_seconds=lease_seconds,
+        ),
+        complete_one=lambda item_id, token, result: complete_outbox_event(
+            item_id,
+            token,
+        ),
+        retry_one=retry_outbox_event,
+        processed_key="processed",
+        terminal_key="dead_lettered",
+    )
 
 
 def run_payment_webhook_batch(
@@ -104,70 +285,50 @@ def run_payment_webhook_batch(
         *,
         worker_id: str,
         batch_size: int = 10,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> dict[str, int]:
-    counts = {
-        "claimed": 0,
-        "processed": 0,
-        "retried": 0,
-        "dead_lettered": 0,
-        "failed": 0,
-    }
-
-    try:
-        claimed = claim_payment_webhooks(
-            worker_id=worker_id,
-            batch_size=batch_size,
+    def process(event: PaymentWebhookEvent, token: str) -> None:
+        # This query deliberately does not use FOR UPDATE. The heartbeat
+        # needs to update the webhook row while the handler runs.
+        current_event = load_payment_webhook_for_processing(
+            event_id=event.id,
+            lease_token=token,
         )
-        counts["claimed"] = len(claimed)
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        logger.exception("Could not claim payment webhooks.")
-        counts["failed"] += 1
-        return counts
 
-    for event, token in claimed:
-        try:
-            handler = handlers.get(event.event_type)
+        handler = handlers.get(current_event.event_type)
 
-            if handler is None:
-                raise LookupError(
-                    f"No webhook handler registered for {event.event_type!r}."
-                )
-
-            process_payment_webhook_transaction(
-                event_id=event.id,
-                lease_token=token,
-                processor=handler,
+        if handler is None:
+            raise LookupError(
+                f"No webhook handler registered for "
+                f"{current_event.event_type!r}."
             )
 
-            db.session.commit()
-            counts["processed"] += 1
+        handler(current_event)
 
-        except Exception as exc:
-            db.session.rollback()
-
-            try:
-                will_retry = retry_payment_webhook(
-                    event.id,
-                    token,
-                    _error_message(exc),
-                )
-                db.session.commit()
-
-                counts["retried" if will_retry else "dead_lettered"] += 1
-
-            except Exception:
-                db.session.rollback()
-                counts["failed"] += 1
-                logger.exception(
-                    "Could not record failure for webhook %s.",
-                    event.id,
-                )
-
-            logger.exception("Payment webhook %s failed.", event.id)
-
-    return counts
+    return _run_batch(
+        queue_name="payment-webhook",
+        worker_id=worker_id,
+        batch_size=batch_size,
+        lease_seconds=lease_seconds,
+        claim_one=lambda: claim_payment_webhooks(
+            worker_id=worker_id,
+            batch_size=1,
+            lease_seconds=lease_seconds,
+        ),
+        process_one=process,
+        renew_one=lambda item_id, token: renew_webhook_lease(
+            item_id,
+            token,
+            lease_seconds=lease_seconds,
+        ),
+        complete_one=lambda item_id, token, result: complete_payment_webhook(
+            item_id,
+            token,
+        ),
+        retry_one=retry_payment_webhook,
+        processed_key="processed",
+        terminal_key="dead_lettered",
+    )
 
 
 def run_notification_batch(
@@ -175,66 +336,40 @@ def run_notification_batch(
         *,
         worker_id: str,
         batch_size: int = 10,
+        lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> dict[str, int]:
-    counts = {
-        "claimed": 0,
-        "sent": 0,
-        "retried": 0,
-        "failed": 0,
-    }
+    def process(notification: Notification, token: str) -> str | None:
+        return handler(notification)
 
-    try:
-        claimed = claim_notifications(
-            worker_id=worker_id,
-            batch_size=batch_size,
+    def complete(
+            item_id: int,
+            token: str,
+            provider_message_id: str | None,
+    ) -> None:
+        complete_notification(
+            item_id,
+            token,
+            provider_message_id=provider_message_id,
         )
-        counts["claimed"] = len(claimed)
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
-        logger.exception("Could not claim notifications.")
-        counts["failed"] += 1
-        return counts
 
-    for notification, token in claimed:
-        try:
-            # Return the provider's message ID when available.
-            provider_message_id = handler(notification)
-
-            complete_notification(
-                notification.id,
-                token,
-                provider_message_id=provider_message_id,
-            )
-
-            db.session.commit()
-            counts["sent"] += 1
-
-        except Exception as exc:
-            db.session.rollback()
-
-            try:
-                will_retry = retry_notification(
-                    notification.id,
-                    token,
-                    _error_message(exc),
-                )
-                db.session.commit()
-
-                if will_retry:
-                    counts["retried"] += 1
-                else:
-                    # Notification terminal state is FAILED, not DEAD_LETTER.
-                    counts["failed"] += 1
-
-            except Exception:
-                db.session.rollback()
-                counts["failed"] += 1
-                logger.exception(
-                    "Could not record failure for notification %s.",
-                    notification.id,
-                )
-
-            logger.exception("Notification %s failed.", notification.id)
-
-    return counts
+    return _run_batch(
+        queue_name="notification",
+        worker_id=worker_id,
+        batch_size=batch_size,
+        lease_seconds=lease_seconds,
+        claim_one=lambda: claim_notifications(
+            worker_id=worker_id,
+            batch_size=1,
+            lease_seconds=lease_seconds,
+        ),
+        process_one=process,
+        renew_one=lambda item_id, token: renew_notification_lease(
+            item_id,
+            token,
+            lease_seconds=lease_seconds,
+        ),
+        complete_one=complete,
+        retry_one=retry_notification,
+        processed_key="sent",
+        terminal_key="failed",
+    )

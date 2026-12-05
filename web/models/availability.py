@@ -12,6 +12,7 @@ from sqlalchemy import (
     Time,
     UniqueConstraint,
     column,
+    extract,
     func,
     text,
     true,
@@ -45,13 +46,14 @@ class AvailabilityRule(db.Model):
         ExcludeConstraint(
             (column("weekday"), "="),
             (
-                func.tstzrange(
-                    column("start_at"),
-                    column("end_at"),
+                func.numrange(
+                    extract("epoch", column("start_time")),
+                    extract("epoch", column("end_time")),
                     "[)",
                 ),
                 "&&",
             ),
+            where=column("is_active").is_(true()),
             name="ex_availability_rules_no_overlapping_active_times",
         ),
     )
@@ -109,14 +111,20 @@ class AvailabilityException(db.Model):
         ExcludeConstraint(
             (column("date"), "="),
             (
-                func.tstzrange(
-                    column("start_at"),
-                    column("end_at"),
+                func.numrange(
+                    func.coalesce(
+                        extract("epoch", column("start_time")),
+                        0,
+                    ),
+                    func.coalesce(
+                        extract("epoch", column("end_time")),
+                        86400,
+                    ),
                     "[)",
                 ),
                 "&&",
             ),
-            name="ex_availability_exception_no_overlapping_active_times",
+            name="ex_availability_exceptions_no_overlapping_times",
         ),
     )
 

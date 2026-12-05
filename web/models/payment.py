@@ -346,8 +346,9 @@ class PaymentRefund(db.Model):
         ),
         CheckConstraint(
             """
-            succeeded_at >= created_at
-            AND failed_at >= created_at
+            (succeeded_at IS NULL OR succeeded_at >= created_at)
+            AND
+            (failed_at IS NULL OR failed_at >= created_at)
             """,
             name="ck_payment_refunds_maintain_chronology",
         ),

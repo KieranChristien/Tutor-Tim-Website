@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -23,6 +24,23 @@ class FreePackageError(Exception):
 
 class FreePackageConflictError(FreePackageError):
     """Raised when an idempotency key conflicts with an earlier claim."""
+
+
+def _free_package_grant_idempotency_key(
+        acquisition_idempotency_key: str,
+) -> str:
+    """
+    Derive a stable, namespaced key for the credit-grant operation.
+
+    The original acquisition key can be up to 120 characters.
+    The derived key is always 83 characters.
+    """
+
+    digest = hashlib.sha256(
+        acquisition_idempotency_key.encode("utf-8")
+    ).hexdigest()
+
+    return f"free-package-grant:{digest}"
 
 
 def claim_free_package(
@@ -60,12 +78,19 @@ def claim_free_package(
     ):
         raise ValueError("package_id must be a positive integer.")
 
-    if (
-            not isinstance(idempotency_key, str)
-            or not idempotency_key.strip()
-            or len(idempotency_key) > 120
-    ):
+    if not isinstance(idempotency_key, str):
         raise ValueError("A valid idempotency key is required.")
+
+    idempotency_key = idempotency_key.strip()
+
+    if not idempotency_key or len(idempotency_key) > 120:
+        raise ValueError(
+            "A valid idempotency key of at most 120 characters is required."
+        )
+
+    credit_grant_idempotency_key = (
+        _free_package_grant_idempotency_key(idempotency_key)
+    )
 
     student = db.session.scalar(
         select(User)
@@ -140,7 +165,7 @@ def claim_free_package(
         student_package.id,
         amount=student_package.credits_granted,
         transaction_type=CreditTransactionType.GRANT_FREE_PACKAGE,
-        idempotency_key=f"{idempotency_key}:grant",
+        idempotency_key=credit_grant_idempotency_key,
         description="Free package credits granted.",
         source=CreditTransactionSource.STUDENT,
         created_by_id=student.id,
