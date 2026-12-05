@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
-from typing import Any
-
-from sqlalchemy.exc import SQLAlchemyError
 
 from web import db
 from web.models.notification import Notification
@@ -26,45 +23,32 @@ logger = logging.getLogger(__name__)
 
 OutboxHandler = Callable[[OutboxEvent], None]
 WebhookHandler = Callable[[PaymentWebhookEvent], None]
-NotificationHandler = Callable[[Notification], None]
+NotificationHandler = Callable[[Notification], str | None]
 
 
-def _safe_error_message(exc: Exception) -> str:
-    """
-    Return an error string suitable for queue metadata.
-
-    Do not include credentials, payment secrets or full webhook headers in
-    exception messages. Provider adapters should sanitise their exceptions.
-    """
-
-    message = str(exc).strip() or exc.__class__.__name__
-    return message[:4000]
+def _error_message(exc: Exception) -> str:
+    return (str(exc).strip() or exc.__class__.__name__)[:4000]
 
 
 def run_outbox_batch(
         handlers: Mapping[str, OutboxHandler],
         *,
+        worker_id: str,
         batch_size: int = 10,
 ) -> dict[str, int]:
-    """
-    Claim and deliver a batch of outbox events.
-
-    Handlers may perform external I/O. They must be idempotent because
-    delivery is at-least-once.
-
-    Each event is claimed and committed before its handler runs.
-    """
-
     counts = {
         "claimed": 0,
-        "sent": 0,
+        "processed": 0,
         "retried": 0,
         "dead_lettered": 0,
         "failed": 0,
     }
 
     try:
-        claimed = claim_outbox_events(batch_size=batch_size)
+        claimed = claim_outbox_events(
+            worker_id=worker_id,
+            batch_size=batch_size,
+        )
         counts["claimed"] = len(claimed)
         db.session.commit()
     except Exception:
@@ -82,42 +66,35 @@ def run_outbox_batch(
                     f"No outbox handler registered for {event.event_type!r}."
                 )
 
-            # External delivery happens outside the claim transaction.
+            # The handler may perform external I/O. It must be idempotent.
             handler(event)
 
             complete_outbox_event(event.id, token)
             db.session.commit()
-            counts["sent"] += 1
+            counts["processed"] += 1
 
         except Exception as exc:
             db.session.rollback()
-            error = _safe_error_message(exc)
 
             try:
                 will_retry = retry_outbox_event(
                     event.id,
                     token,
-                    error,
+                    _error_message(exc),
                 )
                 db.session.commit()
 
-                if will_retry:
-                    counts["retried"] += 1
-                else:
-                    counts["dead_lettered"] += 1
+                counts["retried" if will_retry else "dead_lettered"] += 1
 
             except Exception:
                 db.session.rollback()
                 counts["failed"] += 1
                 logger.exception(
-                    "Could not record outbox failure for event %s.",
+                    "Could not record failure for outbox event %s.",
                     event.id,
                 )
 
-            logger.exception(
-                "Outbox event %s failed.",
-                event.id,
-            )
+            logger.exception("Outbox event %s failed.", event.id)
 
     return counts
 
@@ -125,15 +102,9 @@ def run_outbox_batch(
 def run_payment_webhook_batch(
         handlers: Mapping[str, WebhookHandler],
         *,
+        worker_id: str,
         batch_size: int = 10,
 ) -> dict[str, int]:
-    """
-    Claim and process a batch of verified payment webhooks.
-
-    The handler must perform database-only work. The webhook's state change,
-    credit-ledger operation and acknowledgement are committed together.
-    """
-
     counts = {
         "claimed": 0,
         "processed": 0,
@@ -143,7 +114,10 @@ def run_payment_webhook_batch(
     }
 
     try:
-        claimed = claim_payment_webhooks(batch_size=batch_size)
+        claimed = claim_payment_webhooks(
+            worker_id=worker_id,
+            batch_size=batch_size,
+        )
         counts["claimed"] = len(claimed)
         db.session.commit()
     except Exception:
@@ -161,8 +135,6 @@ def run_payment_webhook_batch(
                     f"No webhook handler registered for {event.event_type!r}."
                 )
 
-            # The processor and webhook acknowledgement share one
-            # transaction. If processing fails, neither is committed.
             process_payment_webhook_transaction(
                 event_id=event.id,
                 lease_token=token,
@@ -174,33 +146,26 @@ def run_payment_webhook_batch(
 
         except Exception as exc:
             db.session.rollback()
-            error = _safe_error_message(exc)
 
             try:
                 will_retry = retry_payment_webhook(
                     event.id,
                     token,
-                    error,
+                    _error_message(exc),
                 )
                 db.session.commit()
 
-                if will_retry:
-                    counts["retried"] += 1
-                else:
-                    counts["dead_lettered"] += 1
+                counts["retried" if will_retry else "dead_lettered"] += 1
 
             except Exception:
                 db.session.rollback()
                 counts["failed"] += 1
                 logger.exception(
-                    "Could not record webhook failure for event %s.",
+                    "Could not record failure for webhook %s.",
                     event.id,
                 )
 
-            logger.exception(
-                "Payment webhook %s failed.",
-                event.id,
-            )
+            logger.exception("Payment webhook %s failed.", event.id)
 
     return counts
 
@@ -208,25 +173,21 @@ def run_payment_webhook_batch(
 def run_notification_batch(
         handler: NotificationHandler,
         *,
+        worker_id: str,
         batch_size: int = 10,
 ) -> dict[str, int]:
-    """
-    Claim and send a batch of notifications.
-
-    The handler is responsible for sending the notification through the
-    configured email/SMS provider. It must be safe to retry.
-    """
-
     counts = {
         "claimed": 0,
         "sent": 0,
         "retried": 0,
-        "dead_lettered": 0,
         "failed": 0,
     }
 
     try:
-        claimed = claim_notifications(batch_size=batch_size)
+        claimed = claim_notifications(
+            worker_id=worker_id,
+            batch_size=batch_size,
+        )
         counts["claimed"] = len(claimed)
         db.session.commit()
     except Exception:
@@ -237,41 +198,43 @@ def run_notification_batch(
 
     for notification, token in claimed:
         try:
-            # External delivery occurs after the claim has been committed.
-            handler(notification)
+            # Return the provider's message ID when available.
+            provider_message_id = handler(notification)
 
-            complete_notification(notification.id, token)
+            complete_notification(
+                notification.id,
+                token,
+                provider_message_id=provider_message_id,
+            )
+
             db.session.commit()
             counts["sent"] += 1
 
         except Exception as exc:
             db.session.rollback()
-            error = _safe_error_message(exc)
 
             try:
                 will_retry = retry_notification(
                     notification.id,
                     token,
-                    error,
+                    _error_message(exc),
                 )
                 db.session.commit()
 
                 if will_retry:
                     counts["retried"] += 1
                 else:
-                    counts["dead_lettered"] += 1
+                    # Notification terminal state is FAILED, not DEAD_LETTER.
+                    counts["failed"] += 1
 
             except Exception:
                 db.session.rollback()
                 counts["failed"] += 1
                 logger.exception(
-                    "Could not record notification failure for %s.",
+                    "Could not record failure for notification %s.",
                     notification.id,
                 )
 
-            logger.exception(
-                "Notification %s failed.",
-                notification.id,
-            )
+            logger.exception("Notification %s failed.", notification.id)
 
     return counts

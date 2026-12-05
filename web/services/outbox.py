@@ -13,71 +13,79 @@ class OutboxEventConflictError(Exception):
 
 
 def enqueue_outbox_event(
-    event_type: str,
-    payload: dict[str, Any],
-    *,
-    event_key: str,
-    aggregate_type: str | None = None,
-    aggregate_id: int | str | None = None,
-    max_attempts: int = 12,
+        event_type: str,
+        payload: dict[str, Any],
+        *,
+        event_key: str,
+        aggregate_type: str,
+        aggregate_id: int | str,
+        max_attempts: int = 12,
+        schema_version: int = 1,
 ) -> OutboxEvent:
     """
-    Add an outbound event to the transactional outbox.
+    Insert an idempotent outbox event.
 
-    The caller owns the transaction. This function flushes but never commits.
-
-    `event_key` must be stable for the logical event. Retrying the same
-    business operation with the same key returns the existing event.
-
-    Reusing a key with a different event type, aggregate or payload is an
-    error rather than silently discarding the new event.
+    The caller owns the transaction. This function never commits.
     """
 
     if not isinstance(event_type, str) or not event_type.strip():
-        raise ValueError("event_type must be a non-empty string.")
+        raise ValueError("event_type must be non-empty.")
 
     if not isinstance(event_key, str) or not event_key.strip():
-        raise ValueError("event_key must be a non-empty string.")
+        raise ValueError("event_key must be non-empty.")
 
-    if len(event_key) > 180:
-        raise ValueError("event_key must not exceed 180 characters.")
+    if len(event_key) > 160:
+        raise ValueError("event_key cannot exceed 160 characters.")
+
+    if not isinstance(aggregate_type, str) or not aggregate_type.strip():
+        raise ValueError("aggregate_type must be non-empty.")
+
+    if len(aggregate_type) > 100:
+        raise ValueError("aggregate_type cannot exceed 100 characters.")
+
+    if aggregate_id is None or not str(aggregate_id).strip():
+        raise ValueError("aggregate_id must be non-empty.")
+
+    if len(str(aggregate_id)) > 64:
+        raise ValueError("aggregate_id cannot exceed 64 characters.")
 
     if not isinstance(payload, dict):
         raise ValueError("payload must be a dictionary.")
 
     if (
-        not isinstance(max_attempts, int)
-        or isinstance(max_attempts, bool)
-        or max_attempts <= 0
+            not isinstance(max_attempts, int)
+            or isinstance(max_attempts, bool)
+            or max_attempts <= 0
     ):
         raise ValueError("max_attempts must be a positive integer.")
 
+    if (
+            not isinstance(schema_version, int)
+            or isinstance(schema_version, bool)
+            or schema_version <= 0
+    ):
+        raise ValueError("schema_version must be a positive integer.")
+
+    aggregate_id = str(aggregate_id)
+
     existing = db.session.scalar(
-        select(OutboxEvent).where(
-            OutboxEvent.event_key == event_key
-        )
+        select(OutboxEvent)
+        .where(OutboxEvent.event_key == event_key)
+        .with_for_update()
     )
 
     if existing is not None:
         same_event = (
-            existing.event_type == event_type
-            and existing.payload == payload
-            and existing.aggregate_type == aggregate_type
-            and (
-                str(existing.aggregate_id)
-                if existing.aggregate_id is not None
-                else None
-            )
-            == (
-                str(aggregate_id)
-                if aggregate_id is not None
-                else None
-            )
+                existing.event_type == event_type
+                and existing.payload == payload
+                and existing.aggregate_type == aggregate_type
+                and existing.aggregate_id == aggregate_id
+                and existing.schema_version == schema_version
         )
 
         if not same_event:
             raise OutboxEventConflictError(
-                "The outbox event key is already used by a different event."
+                "The event key is already associated with a different event."
             )
 
         return existing
@@ -85,14 +93,11 @@ def enqueue_outbox_event(
     event = OutboxEvent(
         event_key=event_key,
         event_type=event_type,
-        payload=payload,
         aggregate_type=aggregate_type,
-        aggregate_id=(
-            str(aggregate_id)
-            if aggregate_id is not None
-            else None
-        ),
+        aggregate_id=aggregate_id,
+        payload=payload,
         max_attempts=max_attempts,
+        schema_version=schema_version,
     )
 
     db.session.add(event)

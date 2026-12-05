@@ -104,10 +104,11 @@ class Notification(db.Model):
 
         Index(
             "ix_notifications_ready",
+            "available_at",
             "scheduled_at",
             "id",
-            postgresql_where=text("status = 'pending'"),
-            sqlite_where=text("status = 'pending'"),
+            postgresql_where=text(f"status = '{NotificationStatus.PENDING.value}'"),
+            sqlite_where=text(f"status = '{NotificationStatus.PENDING.value}'"),
         ),
     )
 
@@ -190,6 +191,13 @@ class Notification(db.Model):
     scheduled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         nullable=True,
+    )
+
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
     )
 
     sent_at: Mapped[datetime | None] = mapped_column(

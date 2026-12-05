@@ -14,6 +14,25 @@ from web.models.payment import (
 )
 
 
+class VerifiedWebhook:
+    """Marker object created only by a successful provider verification step."""
+
+    def __init__(
+            self,
+            *,
+            provider: PaymentProvider,
+            provider_event_id: str,
+            event_type: str,
+            raw_body: bytes,
+            payload: dict,
+    ) -> None:
+        self.provider = provider
+        self.provider_event_id = provider_event_id
+        self.event_type = event_type
+        self.raw_body = raw_body
+        self.payload = payload
+
+
 class WebhookError(Exception):
     """Base exception for payment webhook operations."""
 
@@ -27,12 +46,7 @@ class WebhookConflictError(WebhookError):
 
 
 def persist_verified_webhook(
-        *,
-        provider: PaymentProvider | str,
-        provider_event_id: str,
-        event_type: str,
-        raw_body: bytes,
-        payload: dict[str, Any],
+    verified: VerifiedWebhook,
 ) -> tuple[PaymentWebhookEvent, bool]:
     """
     Persist a webhook after its provider signature has been verified.
@@ -48,6 +62,11 @@ def persist_verified_webhook(
 
     The caller owns the transaction. This function never commits.
     """
+    provider = verified.provider
+    provider_event_id = verified.provider_event_id
+    event_type = verified.event_type
+    raw_body = verified.raw_body
+    payload = verified.payload
 
     try:
         provider = PaymentProvider(provider)
