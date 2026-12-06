@@ -123,9 +123,13 @@ def load_config() -> dict[str, object]:
         ),
 
         "RATELIMIT_STORAGE_URI": get_optional_env(
-            "STORAGE_URI",
+            "RATELIMIT_STORAGE_URI",
             "memory://"
         ),
+
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SECURE": get_env_bool("SESSION_COOKIE_SECURE"),
+        "SESSION_COOKIE_SAMESITE": "Lax",
 
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
     }
