@@ -1,6 +1,6 @@
 import pytest
 
-from web import get_env_bool, get_env_group, get_optional_env, get_required_env
+from web.config import get_env_bool, get_env_group, get_optional_env, get_required_env
 
 
 def test_get_required_env_returns_trimmed_value(monkeypatch):
