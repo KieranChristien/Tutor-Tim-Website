@@ -238,7 +238,7 @@ def payment_factory(db_session, student_package_factory, user_factory):
             *,
             student_package: StudentPackage | None = None,
             created_by: User | None = None,
-            provider: PaymentProvider = PaymentProvider.PAYFAST,
+            provider: PaymentProvider = PaymentProvider.PAYPAL,
             method: PaymentMethod = PaymentMethod.HOSTED_CHECKOUT,
             status: PaymentStatus = PaymentStatus.PENDING,
             amount: Decimal | None = None,
