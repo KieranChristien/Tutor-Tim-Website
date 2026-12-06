@@ -225,6 +225,3 @@ __marimo__/
 # Operating System Files
 .DS_Store
 Thumbs.db
-
-# Local development roadmap
-DEVELOPMENT_ROADMAP.md
