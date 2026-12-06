@@ -1,4 +1,4 @@
-from flask import current_app, flash
+from flask import abort, current_app, flash
 from flask_login import current_user, fresh_login_required
 from functools import wraps
 
@@ -17,9 +17,9 @@ def admin_required(func):
     @wraps(func)
     @fresh_login_required
     def decorated_view(*args, **kwargs):
-        if not current_user.role == UserRole.ADMIN:
+        if not current_user.role != UserRole.ADMIN:
             flash("Only administrators can access this page.", "error")
-            return login_manager.unauthorized()
+            abort(403)
 
         return func(*args, **kwargs)
 
