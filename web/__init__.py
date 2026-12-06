@@ -2,7 +2,7 @@ from flask import Flask
 from flask_bootstrap import Bootstrap5
 
 from web.config import load_config
-from web.extensions import db, migrate, limiter
+from web.extensions import db, limiter, login_manager, migrate
 
 
 # --------------------------------------------------
@@ -27,6 +27,13 @@ def create_app() -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
     limiter.init_app(app)
+
+    # Flask-Login configuration
+    login_manager.login_view = "auth.login"
+    login_manager.login_message = "Please log in to access this page."
+    login_manager.login_message_category = "notice"
+    login_manager.refresh_view = "auth.login"
+    login_manager.needs_refresh_message = "Please reauthenticate to access this page."
 
     import web.models  # noqa: F401
 
