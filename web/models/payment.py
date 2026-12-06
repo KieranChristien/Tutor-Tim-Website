@@ -83,6 +83,11 @@ class Payment(db.Model):
             name="ck_payments_currency_format",
         ),
         CheckConstraint(
+            "provider_order_reference IS NULL "
+            "OR length(trim(provider_order_reference)) > 0",
+            name="ck_payments_provider_order_reference_not_empty",
+        ),
+        CheckConstraint(
             "provider_reference IS NULL "
             "OR length(trim(provider_reference)) > 0",
             name="ck_payments_provider_reference_not_empty",
@@ -153,12 +158,17 @@ class Payment(db.Model):
 
         UniqueConstraint(
             "provider",
+            "provider_order_reference",
+            name="uq_payments_provider_order_reference",
+        ),
+        UniqueConstraint(
+            "provider",
             "provider_reference",
             name="uq_payments_provider_reference",
         ),
 
         Index(
-            "uq_payments_one_active_payment_per_package",
+            "uq_payments_one_non_retryable_payment_per_package",
             "student_package_id",
             unique=True,
             postgresql_where=text(
@@ -231,6 +241,11 @@ class Payment(db.Model):
     currency: Mapped[str] = mapped_column(
         String(3),
         nullable=False,
+    )
+
+    provider_order_reference: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
     )
 
     provider_reference: Mapped[str | None] = mapped_column(
