@@ -10,7 +10,7 @@ def test_commit_session_commits_and_flashes_success(app, lesson_type_factory):
     lesson_type = lesson_type_factory(name="Commit helper test")
     with app.test_request_context("/"):
         assert commit_session(success_message="Saved") is True
-        messages = get_flashed_messages()
+        messages = get_flashed_messages(with_categories=True)
     assert ("success", "Saved") in messages
     assert db.session.get(LessonType, lesson_type.id) is not None
 
@@ -51,7 +51,7 @@ def test_commit_session_does_not_flash_without_request_context(lesson_type_facto
 
 
 def test_commit_session_does_not_swallow_programming_errors(monkeypatch):
-    def fail_flush():
+    def fail_flush(*args, **kwargs):
         raise RuntimeError("programming defect")
 
     monkeypatch.setattr(db.session(), "flush", fail_flush)
