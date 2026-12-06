@@ -237,6 +237,7 @@ def _get_owned_row(
         select(model)
         .where(model.id == row_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
     if (

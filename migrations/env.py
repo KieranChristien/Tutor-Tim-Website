@@ -4,6 +4,8 @@ from logging.config import fileConfig
 from flask import current_app
 
 from alembic import context
+from alembic.operations import ops
+from sqlalchemy.dialects.postgresql import ExcludeConstraint
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -39,6 +41,7 @@ def get_engine_url():
 config.set_main_option('sqlalchemy.url', get_engine_url())
 target_db = current_app.extensions['migrate'].db
 
+
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
 # my_important_option = config.get_main_option("my_important_option")
@@ -49,6 +52,22 @@ def get_metadata():
     if hasattr(target_db, 'metadatas'):
         return target_db.metadatas[None]
     return target_db.metadata
+
+
+def metadata_requires_btree_gist() -> bool:
+    """Check whether the application uses GiST exclusion constraints
+    requiring the btree_gist extension.
+    """
+
+    metadata = get_metadata()
+
+    return any(
+        isinstance(constraint, ExcludeConstraint)
+        and constraint.using == "gist"
+        and "=" in constraint.operators.values()
+        for table in metadata.tables.values()
+        for constraint in table.constraints
+    )
 
 
 def run_migrations_offline():
@@ -83,12 +102,43 @@ def run_migrations_online():
     # this callback is used to prevent an auto-migration from being generated
     # when there are no changes to the schema
     # reference: http://alembic.zzzcomputing.com/en/latest/cookbook.html
-    def process_revision_directives(context, revision, directives):
-        if getattr(config.cmd_opts, 'autogenerate', False):
-            script = directives[0]
-            if script.upgrade_ops.is_empty():
-                directives[:] = []
-                logger.info('No changes in schema detected.')
+
+    def process_revision_directives(
+            migration_context,
+            revision,
+            directives,
+    ):
+        if not getattr(config.cmd_opts, "autogenerate", False):
+            return
+
+        script = directives[0]
+
+        # Prevent empty migrations.
+        if script.upgrade_ops.is_empty():
+            directives[:] = []
+            logger.info("No changes in schema detected.")
+            return
+
+        # Only add the extension to the initial PostgreSQL migration.
+        is_initial_migration = (
+                migration_context.get_current_revision() is None
+        )
+
+        is_postgresql = (
+                migration_context.dialect.name == "postgresql"
+        )
+
+        if (
+                is_initial_migration
+                and is_postgresql
+                and metadata_requires_btree_gist()
+        ):
+            script.upgrade_ops.ops.insert(
+                0,
+                ops.ExecuteSQLOp(
+                    "CREATE EXTENSION IF NOT EXISTS btree_gist"
+                ),
+            )
 
     conf_args = current_app.extensions['migrate'].configure_args
     if conf_args.get("process_revision_directives") is None:

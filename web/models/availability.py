@@ -28,7 +28,7 @@ class AvailabilityRule(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            """0 <= weekday <= 6""",
+            "weekday BETWEEN 0 AND 6",
             name="ck_availability_rules_weekday",
         ),
         CheckConstraint(
