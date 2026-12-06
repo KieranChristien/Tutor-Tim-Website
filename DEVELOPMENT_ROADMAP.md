@@ -5,7 +5,8 @@
 **Last updated:** 6 December 2026  
 **Repository:** <https://github.com/KieranChristien/Tutor-Tim-Website>
 
-This document is the central development reference for the Tutor Tim platform. Update it whenever a task is completed, a technical decision is confirmed, or project scope changes.
+This document is the central development reference for the Tutor Tim platform. Update it whenever a task is completed, a
+technical decision is confirmed, or project scope changes.
 
 ## *Status legend*
 
@@ -14,7 +15,9 @@ This document is the central development reference for the Tutor Tim platform. U
 - [~] Partially implemented, represented by models/services only, or awaiting verification/integration testing.
 - [!] Important consideration, dependency, risk or decision that must be addressed.
 
-**Progress rule:** The existence of a model, service or dependency does not mean the corresponding user-facing feature is complete. Mark an item `[x]` only when the required implementation and appropriate tests are in place. Where repository code exists but end-to-end behaviour is not implemented or verified, use `[~]`.
+**Progress rule:** The existence of a model, service or dependency does not mean the corresponding user-facing feature
+is complete. Mark an item `[x]` only when the required implementation and appropriate tests are in place. Where
+repository code exists but end-to-end behaviour is not implemented or verified, use `[~]`.
 
 ---
 
@@ -44,11 +47,13 @@ The platform should allow the tutor (administrator) to:
 - Manage cancellations and rescheduling.
 - Monitor notifications, calendar synchronisation and background-job failures.
 
-**Main objective:** Replace Calendly with a custom booking system integrated with Google Calendar, while retaining control of all student, booking, package and credit data within Tutor Tim.
+**Main objective:** Replace Calendly with a custom booking system integrated with Google Calendar, while retaining
+control of all student, booking, package and credit data within Tutor Tim.
 
 # *2. Existing project infrastructure*
 
-The following components are already present in the repository. Their presence should not be confused with completion of the corresponding application features.
+The following components are already present in the repository. Their presence should not be confused with completion of
+the corresponding application features.
 
 ## *Application and frontend*
 
@@ -82,10 +87,19 @@ The following components are already present in the repository. Their presence s
 - [x] Tutor-settings model.
 - [x] Booking, credit, package-purchase, payment-processing, refund, webhook and outbox service foundations.
 - [x] Queue lease-management and worker foundations.
-- [~] Initial Alembic migration exists; migration execution and production migration workflow still require dedicated verification.
-- [~] A substantial PostgreSQL-focused test suite exists; the suite still needs to be executed and its results recorded.
+- [x] Initial Alembic migration and subsequent payment-reference migration created.
+- [x] Fresh PostgreSQL database migration verified through GitHub Actions.
+- [x] Migrated schema checked against SQLAlchemy metadata using `flask db check`.
+- [x] PostgreSQL-focused automated test suite executed successfully in GitHub Actions.
+- [x] GitHub Actions workflow established for automated testing and migration verification.
+- [~] Production migration procedure, rollback strategy and database permissions still require documentation and
+  verification.
 
-**Repository observations as at 6 December 2026:** The route registration currently exposes the homepage and privacy page only. The database and service layers are substantially more developed than the user-facing application. Google Calendar API adapters, authentication routes, student/admin interfaces, payment-provider adapters and end-to-end booking flows remain to be implemented.
+**Repository observations as at 6 December 2026:** The current CI pipeline successfully applies the Alembic migration
+chain to a fresh PostgreSQL database, verifies the resulting schema and executes the automated test suite. The test
+suite currently reports 211 passing tests and 92% statement coverage. The database and service layers are substantially
+more developed than the user-facing application. Google Calendar API adapters, authentication routes, student/admin
+interfaces, payment-provider adapters and end-to-end booking flows remain to be implemented.
 
 # *3. Phase 1: Database and application foundations*
 
@@ -93,30 +107,23 @@ Establish and verify the underlying data structures before building the remainin
 
 ## *Database design*
 
-- [x] Create the User model.
-- [x] Create the Lesson and LessonType models.
-- [x] Create the LessonHistory model.
-- [x] Create the Package and StudentPackage models.
-- [x] Create the CreditTransaction ledger model.
-- [x] Create the AvailabilityRule model.
-- [x] Create the AvailabilityException model.
-- [x] Create the Review model.
-- [x] Create the ReviewEligibilityEvent model.
-- [x] Create the CalendarConnection model.
-- [x] Create the Payment, PaymentRefund and PaymentWebhookEvent models.
-- [x] Create the AuditLog model.
-- [x] Create the Notification and OutboxEvent models.
-- [x] Create the TutorSetting model.
-- [x] Define SQLAlchemy relationships between the existing models.
-- [x] Add database check constraints, indexes and uniqueness constraints in the existing model definitions.
-- [~] Review all relationships, deletion behaviours and constraint edge cases against the final business rules.
-- [~] Review index coverage for the queries used by dashboards, availability searches and queue workers.
-- [~] Initial Alembic migration created.
-- [ ] Apply the initial migration to a fresh PostgreSQL database using `flask db upgrade`.
-- [ ] Verify the migrated schema against SQLAlchemy metadata.
-- [ ] Test migration upgrades from an empty database and from each supported prior revision.
-- [ ] Test migration rollback where rollback is supported and safe.
-- [ ] Document required PostgreSQL extensions, including `btree_gist`, and confirm the production database can enable them.
+- [x] Create the initial Alembic migration.
+- [x] Create subsequent Alembic migrations for schema changes.
+- [x] Apply the current migration chain to a fresh PostgreSQL database using `flask db upgrade`.
+- [x] Verify the current migration revision using `flask db current`.
+- [x] Verify the migrated schema against SQLAlchemy metadata using `flask db check`.
+- [x] Install the PostgreSQL `btree_gist` extension through the initial migration before creating dependent exclusion
+  constraints.
+- [x] Add a provider order reference to the Payment model, including provider-scoped uniqueness and a non-empty CHECK
+  constraint.
+- [x] Verify that the provider-reference migration upgrades successfully in CI.
+- [~] Review all generated migrations manually before applying them.
+- [~] Verify automatic detection of changes to existing CHECK expressions with dedicated regression tests.
+- [~] Review automatic detection of PostgreSQL-specific indexes and constraints, including partial indexes and exclusion
+  constraints.
+- [ ] Test migration downgrades and rollbacks where supported and safe.
+- [ ] Test upgrades from all supported existing database revisions as the migration history grows.
+- [ ] Document required PostgreSQL extensions and verify production database permissions.
 - [ ] Establish and document the production migration procedure.
 
 ## *Application structure*
@@ -143,16 +150,19 @@ Establish and verify the underlying data structures before building the remainin
 - [ ] Initialise and enforce CSRF protection for state-changing browser requests.
 - [ ] Validate all user input on the server.
 - [ ] Ensure database transactions protect important operations.
-- [ ] Keep external API calls outside long-running database transactions; use recoverable asynchronous work where appropriate.
+- [ ] Keep external API calls outside long-running database transactions; use recoverable asynchronous work where
+  appropriate.
 - [ ] Plan for PostgreSQL production deployment.
 - [ ] Ensure database migrations work in development, test and production environments.
 - [ ] Keep secrets and environment-specific configuration outside source control.
 
-**Phase completion:** The database schema and application architecture are migrated, tested and ready to support the remaining application features.
+**Phase completion:** The database schema and application architecture are migrated, tested and ready to support the
+remaining application features.
 
 # *4. Phase 2: Student accounts and authentication*
 
-Build the student account system. The database already contains user roles, password-hash storage and authentication-token structures, but the full authentication workflows still need to be implemented.
+Build the student account system. The database already contains user roles, password-hash storage and
+authentication-token structures, but the full authentication workflows still need to be implemented.
 
 ## *Registration and login*
 
@@ -171,7 +181,8 @@ Build the student account system. The database already contains user roles, pass
 - [ ] Implement account activation and deactivation.
 - [ ] Implement session expiration and session renewal.
 - [ ] Regenerate the session identifier after successful authentication and privilege changes.
-- [ ] Establish a secure first-administrator provisioning process; do not allow public registration to create administrator accounts.
+- [ ] Establish a secure first-administrator provisioning process; do not allow public registration to create
+  administrator accounts.
 
 ## *Student profiles*
 
@@ -182,7 +193,8 @@ Build the student account system. The database already contains user roles, pass
 - [ ] Allow students to change their passwords after verifying their current credentials.
 - [ ] Allow students to set their preferred IANA timezone.
 - [ ] Implement account deletion, deactivation and anonymisation procedures.
-- [ ] Define how historical lessons, payments, reviews and audit records behave when an account is deactivated or anonymised.
+- [ ] Define how historical lessons, payments, reviews and audit records behave when an account is deactivated or
+  anonymised.
 
 ## *Student dashboard*
 
@@ -196,11 +208,13 @@ Build the student account system. The database already contains user roles, pass
 - [ ] Provide access to reviews when eligible.
 - [ ] Display relevant notifications.
 
-**Phase completion:** Students can securely register, verify their accounts, log in, recover access and manage their profiles.
+**Phase completion:** Students can securely register, verify their accounts, log in, recover access and manage their
+profiles.
 
 # *5. Phase 3: Administrator dashboard*
 
-Create a private area for managing the tutoring business. The database already has role fields and audit-log structures, but the administrative interface and authorisation rules still need to be implemented.
+Create a private area for managing the tutoring business. The database already has role fields and audit-log structures,
+but the administrative interface and authorisation rules still need to be implemented.
 
 ## *Administrator authentication and permissions*
 
@@ -259,13 +273,15 @@ Create a private area for managing the tutoring business. The database already h
 - [ ] Display notification and background-job failures.
 - [ ] Display outstanding administrative tasks.
 
-**Phase completion:** The tutor can manage students, lessons, packages and operational issues through the application without manually editing database records.
+**Phase completion:** The tutor can manage students, lessons, packages and operational issues through the application
+without manually editing database records.
 
 # *6. Phase 4: Google Calendar integration*
 
 This is one of the most important phases.
 
-The website should use Google Calendar as its external calendar, while Tutor Tim controls the actual booking logic and remains the authoritative record of Tutor Tim bookings.
+The website should use Google Calendar as its external calendar, while Tutor Tim controls the actual booking logic and
+remains the authoritative record of Tutor Tim bookings.
 
 ## *Google Cloud configuration*
 
@@ -280,7 +296,8 @@ The website should use Google Calendar as its external calendar, while Tutor Tim
 
 ## *OAuth integration*
 
-- [~] CalendarConnection model exists and includes encrypted-refresh-token storage, scopes, connection status and sync metadata.
+- [~] CalendarConnection model exists and includes encrypted-refresh-token storage, scopes, connection status and sync
+  metadata.
 - [ ] Implement Google account connection.
 - [ ] Implement the OAuth authorisation flow, including state validation and callback error handling.
 - [ ] Encrypt refresh tokens before storing them; manage encryption keys outside the database and source control.
@@ -329,16 +346,20 @@ The website should use Google Calendar as its external calendar, while Tutor Tim
 - [ ] Never assume that a successful availability query guarantees a slot remains available at confirmation time.
 - [ ] Treat Google Calendar as an external synchronisation target, not the authoritative booking database.
 
-**Phase completion:** Tutor Tim can securely connect to Google Calendar, read relevant busy periods and reliably create, update and reconcile lesson events.
+**Phase completion:** Tutor Tim can securely connect to Google Calendar, read relevant busy periods and reliably create,
+update and reconcile lesson events.
 
 # *7. Phase 5: Availability and scheduling system*
 
-This is the core of the Calendly replacement. The website must independently determine which dates and times students can book.
+This is the core of the Calendly replacement. The website must independently determine which dates and times students
+can book.
 
 ## *Availability configuration*
 
-- [x] AvailabilityRule and AvailabilityException models exist, with database constraints against overlapping configured periods.
-- [x] TutorSetting model contains configuration fields for timezone, minimum notice, maximum advance period and credit-refund notice policy.
+- [x] AvailabilityRule and AvailabilityException models exist, with database constraints against overlapping configured
+  periods.
+- [x] TutorSetting model contains configuration fields for timezone, minimum notice, maximum advance period and
+  credit-refund notice policy.
 - [ ] Create an administrator availability settings page.
 - [ ] Configure regular weekly teaching hours.
 - [ ] Support different hours on different weekdays.
@@ -389,7 +410,8 @@ This is the core of the Calendly replacement. The website must independently det
 ## *Booking confirmation*
 
 - [ ] Require student authentication where appropriate.
-- [ ] Confirm that the student has an eligible, active package with sufficient credits, where prepaid credits are required.
+- [ ] Confirm that the student has an eligible, active package with sufficient credits, where prepaid credits are
+  required.
 - [ ] Recheck availability immediately before confirming.
 - [ ] Prevent simultaneous bookings of the same slot using database-enforced constraints and transaction handling.
 - [ ] Reserve the selected slot transactionally.
@@ -404,7 +426,8 @@ This is the core of the Calendly replacement. The website must independently det
 - [ ] Ensure failed database bookings do not leave misleading reservations or credit deductions.
 - [ ] Make booking requests idempotent to protect against repeated submissions.
 
-**Phase completion:** Students can book available lessons through Tutor Tim, with database-enforced conflict prevention and recoverable calendar synchronisation.
+**Phase completion:** Students can book available lessons through Tutor Tim, with database-enforced conflict prevention
+and recoverable calendar synchronisation.
 
 # *8. Phase 6: Student lesson management*
 
@@ -458,29 +481,40 @@ Connect bookings to individual student accounts and implement the complete lesso
 - [ ] Prevent negative balances unless explicitly permitted by a documented business rule.
 - [ ] Provide an administrative reconciliation view for package balances and their ledger transactions.
 
-**Phase completion:** Students and administrators can manage the complete lesson lifecycle, and all credit changes are recorded through the auditable ledger.
+**Phase completion:** Students and administrators can manage the complete lesson lifecycle, and all credit changes are
+recorded through the auditable ledger.
 
 # *9. Phase 7: Package purchasing and payment integration*
 
-The repository already contains substantial payment and package-purchase foundations. This phase completes the customer-facing purchase flow and integrates actual payment providers.
+The repository already contains substantial payment and package-purchase foundations. This phase completes the
+customer-facing purchase flow and integrates actual payment providers.
 
 ## *Package catalogue and purchase flow*
 
-- [x] Package and StudentPackage models exist.
-- [x] Payment model and package-purchase service foundations exist.
-- [ ] Create a public or student-facing package catalogue.
-- [ ] Display package lesson counts, lesson types, prices and currencies.
-- [ ] Allow authenticated students to purchase an available package.
-- [ ] Create a pending StudentPackage and Payment record transactionally.
-- [ ] Create a hosted checkout session with the selected provider.
-- [ ] Store the provider reference and checkout URL safely.
-- [ ] Return the student to a clear purchase-status page.
-- [ ] Do not grant credits based solely on a browser redirect or success page.
+- [x] Select PayPal as the initial hosted payment provider.
+- [x] Select EUR as the initial payment currency.
+- [x] Include PayPal, Paystack, PayFast, bank transfer and other/manual methods in the payment-provider model.
+- [x] Add separate provider_order_reference and provider_reference fields to the Payment model.
+- [x] Enforce provider-scoped uniqueness for external order and transaction references.
+- [x] Add an Alembic migration for the provider order reference and its database constraints.
+- [~] Generic payment-processing and webhook-persistence services exist; provider-specific adapters and routes remain to
+  be implemented.
+- [ ] Verify PayPal's current API, webhook-signature and reconciliation requirements before implementation.
+- [ ] Implement PayPal checkout creation.
+- [ ] Implement PayPal payment capture and status verification.
+- [ ] Implement cryptographic webhook signature verification.
+- [ ] Validate merchant/account identity, provider references, amount, currency and purchase association.
+- [ ] Persist only verified webhook events.
+- [ ] Handle duplicate webhook delivery idempotently.
+- [ ] Handle delayed, out-of-order and conflicting webhook events.
+- [ ] Implement payment reconciliation against PayPal.
+- [ ] Handle provider outages, API rate limits and retryable errors.
 
 ## *Payment provider integration*
 
 - [~] Payment models contain provider values for PayPal, Paystack, PayFast, bank transfer and other/manual methods.
-- [~] Generic payment-processing and webhook-persistence services exist; provider-specific adapters and routes remain to be implemented.
+- [~] Generic payment-processing and webhook-persistence services exist; provider-specific adapters and routes remain to
+  be implemented.
 - [ ] Select and document the initial payment provider(s).
 - [ ] Verify the provider's current API, webhook-signature and reconciliation requirements before implementation.
 - [ ] Implement provider-specific checkout creation.
@@ -499,7 +533,8 @@ The repository already contains substantial payment and package-purchase foundat
 
 - [x] Credit ledger supports package purchase and refund transaction types.
 - [x] Payment models include refund records and idempotency fields.
-- [~] Payment success processing grants credits through the credit service after the caller has verified the provider event; complete and test the provider adapters and end-to-end flow.
+- [~] Payment success processing grants credits through the credit service after the caller has verified the provider
+  event; complete and test the provider adapters and end-to-end flow.
 - [ ] Ensure credits are granted exactly once after verified payment success.
 - [ ] Ensure failed, pending or cancelled payments do not grant credits.
 - [ ] Support full refunds.
@@ -531,38 +566,48 @@ The repository already contains substantial payment and package-purchase foundat
 - [ ] Test that credits are never granted from an unverified browser redirect.
 - [ ] Test that a payment or refund is not processed twice.
 
-**Phase completion:** Students can purchase packages through the selected payment provider, and verified payment events reliably activate or refund credits with an auditable history.
+**Phase completion:** Students can purchase packages through the selected payment provider, and verified payment events
+reliably activate or refund credits with an auditable history.
 
 # *10. Phase 8: Service reviews*
 
-Replace static testimonials with database-driven reviews. Reviews describe the student's overall experience with Tutor Tim and the tutoring service; they are not reviews of individual lessons.
+Replace static testimonials with database-driven reviews. Reviews describe the student's overall experience with Tutor
+Tim and the tutoring service; they are not reviews of individual lessons.
 
-A student may submit one review only if they have completed at least one lesson or an administrator has explicitly approved their review eligibility.
+A student may submit one review only if they have completed at least one lesson or an administrator has explicitly
+approved their review eligibility.
 
 ## *Review eligibility and submission*
 
-- [x] Review model exists with student ownership, a one-review-per-student uniqueness constraint, rating, body and moderation fields.
+- [x] Review model exists with student ownership, a one-review-per-student uniqueness constraint, rating, body and
+  moderation fields.
 - [x] ReviewEligibilityEvent model exists to record eligibility grants and revocations.
-- [~] Database structures support review eligibility and audit history; eligibility service, administrator controls and submission routes remain to be implemented.
+- [~] Database structures support review eligibility and audit history; eligibility service, administrator controls and
+  submission routes remain to be implemented.
 - [ ] Create a service-review submission page or form.
 - [ ] Allow a student to submit a review only when at least one of these conditions is met:
-  - The student has at least one lesson with a status of `COMPLETED`.
-  - An administrator has explicitly granted the student permission to submit a review.
+    - The student has at least one lesson with a status of `COMPLETED`.
+    - An administrator has explicitly granted the student permission to submit a review.
 - [ ] Do not treat booked, cancelled or no-show lessons as proof that the student has completed a lesson.
-- [ ] Provide administrators with a way to grant and revoke review-submission eligibility for students who have not completed a lesson.
-- [ ] Record who granted or revoked manual eligibility, when the action occurred and an optional reason; retain the audit trail.
+- [ ] Provide administrators with a way to grant and revoke review-submission eligibility for students who have not
+  completed a lesson.
+- [ ] Record who granted or revoked manual eligibility, when the action occurred and an optional reason; retain the
+  audit trail.
 - [ ] Require an authorised administrator actor for manual eligibility actions; do not trust a client-supplied actor ID.
-- [ ] Enforce eligibility on the server when a review is submitted. Hiding or disabling the review form in the frontend is not sufficient.
+- [ ] Enforce eligibility on the server when a review is submitted. Hiding or disabling the review form in the frontend
+  is not sufficient.
 - [ ] Allow eligible students to submit an overall rating out of five.
 - [ ] Allow students to write feedback about their overall tutoring experience.
-- [ ] Associate each review with the student account that submitted it; do not associate reviews with individual lesson records.
+- [ ] Associate each review with the student account that submitted it; do not associate reviews with individual lesson
+  records.
 - [ ] Prevent duplicate service reviews from the same student account.
 - [ ] Decide whether students may edit or update their existing service review.
 - [ ] Add submission and update timestamps.
 
 ## *Review moderation*
 
-Review-submission eligibility and review moderation are separate decisions. Being eligible to submit a review does not automatically make it publicly visible.
+Review-submission eligibility and review moderation are separate decisions. Being eligible to submit a review does not
+automatically make it publicly visible.
 
 - [ ] Create administrator review-moderation page.
 - [ ] Display pending reviews.
@@ -581,11 +626,14 @@ Review-submission eligibility and review moderation are separate decisions. Bein
 - [ ] Retain existing testimonials where possible.
 - [ ] Migrate existing testimonials into the database if appropriate and permitted.
 
-**Phase completion:** Students who have completed at least one lesson, or have received manual administrator approval, can submit reviews of the overall tutoring service; the tutor separately controls which reviews appear publicly.
+**Phase completion:** Students who have completed at least one lesson, or have received manual administrator approval,
+can submit reviews of the overall tutoring service; the tutor separately controls which reviews appear publicly.
 
 # *11. Phase 9: Email notifications and background processing*
 
-Calendly currently handles some booking communication. Tutor Tim needs to replace that functionality. The repository already contains notification, outbox and queue-worker foundations, but delivery providers, event handlers and production worker operation remain to be completed.
+Calendly currently handles some booking communication. Tutor Tim needs to replace that functionality. The repository
+already contains notification, outbox and queue-worker foundations, but delivery providers, event handlers and
+production worker operation remain to be completed.
 
 ## *Transactional notifications*
 
@@ -623,7 +671,8 @@ Calendly currently handles some booking communication. Tutor Tim needs to replac
 - [ ] Ensure queue processing is observable through structured logs and operational metrics.
 - [ ] Document how to replay or manually recover failed jobs safely.
 
-**Phase completion:** Required notifications are delivered reliably, background jobs run under production supervision, and failed work can be diagnosed and recovered.
+**Phase completion:** Required notifications are delivered reliably, background jobs run under production supervision,
+and failed work can be diagnosed and recovered.
 
 # *12. Phase 10: Security, testing and deployment*
 
@@ -688,12 +737,42 @@ Calendly currently handles some booking communication. Tutor Tim needs to replac
 
 ## *Test-environment requirements*
 
-- [~] The current test configuration explicitly requires a disposable PostgreSQL database whose name ends in `_test` and requires the `TEST_DATABASE_URI` environment variable.
-- [~] The existing test fixture creates the schema with `db.create_all()`; this does not independently verify Alembic migrations.
-- [ ] Run the full test suite against a dedicated PostgreSQL test database and record the result.
-- [ ] Add migration tests that apply Alembic revisions to an empty database.
-- [ ] Add integration tests for complete student journeys, including registration, purchase, booking, cancellation and review submission.
+- [x] Configure tests to require the TEST_DATABASE_URI environment variable.
+- [x] Ensure the test database name ends in `_test` to reduce the risk of running tests against development or
+  production databases.
+- [x] Use PostgreSQL for tests that depend on PostgreSQL-specific constraints and locking behaviour.
+- [x] Keep the test database separate from the migration-verification database.
+- [x] Retain database schema creation and cleanup through test fixtures using `db.create_all()` and `db.drop_all()`.
+- [x] Create a dedicated migration-verification database in GitHub Actions.
+- [x] Execute `flask db upgrade` against a fresh PostgreSQL database in CI.
+- [x] Execute `flask db current` to verify the current migration revision.
+- [x] Execute `flask db check` to detect schema differences after migration.
+- [x] Configure automated GitHub Actions testing on pushes, pull requests and manual workflow dispatches.
+- [x] Run the full automated test suite against PostgreSQL in GitHub Actions.
+- [x] Record a baseline of 211 passing tests and 92% statement coverage on Python 3.14.3.
+- [x] Pin the CI runner to Ubuntu 24.04 to support the selected Python version.
+- [x] Install the PostgreSQL and Python dependencies required by the CI workflow.
+- [~] Test migration detection for changed CHECK expressions while preserving existing constraint names.
+- [~] Add dedicated tests for schema changes not automatically detected by the configured Alembic plugins.
+- [ ] Add migration downgrade and rollback verification.
+- [ ] Add integration tests for complete student journeys, including registration, purchase, booking, cancellation and
+  review submission.
 - [ ] Ensure tests never point at development or production databases.
+
+## *Continuous integration*
+
+- [x] Create `.github/workflows/tests.yml`.
+- [x] Run CI on pushes and pull requests.
+- [x] Support manual workflow dispatch.
+- [x] Use Ubuntu 24.04 and Python 3.14.3.
+- [x] Start PostgreSQL 16 as a GitHub Actions service.
+- [x] Create separate databases for automated testing and migration verification.
+- [x] Verify database migrations independently of the test suite.
+- [x] Execute pytest with coverage reporting.
+- [x] Verify that migrations produce no outstanding schema differences.
+- [ ] Add automated migration downgrade verification.
+- [ ] Add dedicated CHECK-expression change-detection regression tests.
+- [ ] Consider adding branch-coverage reporting and thresholds after establishing a baseline.
 
 ## *Deployment*
 
@@ -713,7 +792,8 @@ Calendly currently handles some booking communication. Tutor Tim needs to replac
 - [ ] Monitor the system after deployment.
 - [ ] Document rollback and incident-recovery procedures.
 
-**Phase completion:** The application has passed its security and integration tests, can be deployed repeatably, and has operational monitoring, backups and recovery procedures.
+**Phase completion:** The application has passed its security and integration tests, can be deployed repeatably, and has
+operational monitoring, backups and recovery procedures.
 
 # *13. Phase 11: Retire Calendly*
 
@@ -740,29 +820,33 @@ Only do this once the replacement system is fully operational.
 
 Use this section to record decisions so future development remains consistent.
 
-| Topic | Current decision / recommendation |
-|---|---|
-| Backend | Retain Flask. |
-| Database ORM | Retain SQLAlchemy. |
-| Migrations | Retain Flask-Migrate / Alembic. |
-| Production database | Use PostgreSQL; the schema relies on PostgreSQL-specific exclusion constraints and row-locking behaviour. |
-| Frontend | Retain existing server-rendered HTML, CSS and JavaScript initially. |
-| Authentication | Implement Flask-compatible, secure session authentication and server-side role checks. |
-| Password storage | Store only secure password hashes; never plaintext or reversible passwords. |
-| Calendar provider | Google Calendar API. |
-| Calendar availability | Google FreeBusy API plus database bookings and configured availability. |
-| Booking authority | Tutor Tim database is the authoritative record of Tutor Tim bookings. |
-| Booking logic | Managed by Tutor Tim, not delegated to Google Calendar or the frontend. |
-| Calendar interface | Custom frontend calendar. |
-| Student accounts | Required. |
-| Administrator accounts | Required; administrator provisioning must not be publicly self-service. |
-| Packages and credits | StudentPackage records plus an auditable CreditTransaction ledger. |
-| Payments | Payment records and provider-verified webhooks; select the initial live provider before implementing its adapter. |
-| Payment crediting | Grant or reverse credits only through verified, idempotent server-side payment/refund workflows. |
-| Reviews | Service-level, one per student, eligible after a completed lesson or explicit administrator approval, and separately moderated. |
-| Notifications | Persist notifications and outbox events; deliver through recoverable background workers. |
-| Time storage | UTC timestamps, with explicit IANA timezone handling for tutor and student display. |
-| Documentation | Markdown in the repository. |
+| Topic                  | Current decision / recommendation                                                                                               |
+|------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| Backend                | Retain Flask.                                                                                                                   |
+| Database ORM           | Retain SQLAlchemy.                                                                                                              |
+| Migrations             | Retain Flask-Migrate / Alembic.                                                                                                 |
+| Production database    | Use PostgreSQL; the schema relies on PostgreSQL-specific exclusion constraints and row-locking behaviour.                       |
+| Frontend               | Retain existing server-rendered HTML, CSS and JavaScript initially.                                                             |
+| Authentication         | Implement Flask-compatible, secure session authentication and server-side role checks.                                          |
+| Password storage       | Store only secure password hashes; never plaintext or reversible passwords.                                                     |
+| Calendar provider      | Google Calendar API.                                                                                                            |
+| Calendar availability  | Google FreeBusy API plus database bookings and configured availability.                                                         |
+| Booking authority      | Tutor Tim database is the authoritative record of Tutor Tim bookings.                                                           |
+| Booking logic          | Managed by Tutor Tim, not delegated to Google Calendar or the frontend.                                                         |
+| Calendar interface     | Custom frontend calendar.                                                                                                       |
+| Student accounts       | Required.                                                                                                                       |
+| Administrator accounts | Required; administrator provisioning must not be publicly self-service.                                                         |
+| Packages and credits   | StudentPackage records plus an auditable CreditTransaction ledger.                                                              |
+| Payments | PayPal is the initial hosted payment provider, with EUR as the initial payment currency. Other providers may be added through provider-specific adapters. |
+| Payment identifiers | Store provider order/session references separately from provider transaction/capture references. Enforce uniqueness within each provider. |
+| Database migrations | Use Flask-Migrate/Alembic with named CHECK-constraint detection and PostgreSQL-specific autogeneration plugins. Review generated migrations before applying them. |
+| Automated testing | Use PostgreSQL for integration tests and a separate disposable PostgreSQL database for migration verification. |
+| Continuous integration | Use GitHub Actions with PostgreSQL 16, Ubuntu 24.04 and Python 3.14.3. |
+| Payment crediting      | Grant or reverse credits only through verified, idempotent server-side payment/refund workflows.                                |
+| Reviews                | Service-level, one per student, eligible after a completed lesson or explicit administrator approval, and separately moderated. |
+| Notifications          | Persist notifications and outbox events; deliver through recoverable background workers.                                        |
+| Time storage           | UTC timestamps, with explicit IANA timezone handling for tutor and student display.                                             |
+| Documentation          | Markdown in the repository.                                                                                                     |
 
 ## *Important architectural rules*
 
@@ -781,43 +865,52 @@ Use this section to record decisions so future development remains consistent.
 13. Use PostgreSQL for production and for tests that depend on PostgreSQL-specific constraints or locking semantics.
 14. Store timestamps in UTC; use explicit IANA timezones for availability rules and user-facing display.
 15. Features should be implemented in small, independently testable stages.
-16. Do not mark a feature complete solely because its database model or service function exists; verify the full workflow and tests.
+16. Do not mark a feature complete solely because its database model or service function exists; verify the full
+    workflow and tests.
 
 # *15. Decision log*
 
 Record significant decisions here so future development does not become inconsistent.
 
-| Date | Decision | Reason |
-|---|---|---|
-| 1 Dec 2026 | Use Markdown for project documentation. | Easy to maintain in GitHub. |
-| 1 Dec 2026 | Retain Flask and SQLAlchemy. | Existing application foundation. |
-| 1 Dec 2026 | Investigate Google Calendar as Calendly replacement. | Greater control over booking functionality. |
-| 1 Dec 2026 | Build student accounts and database-driven reviews. | Centralise student management. |
-| 2 Dec 2026 | Make reviews service-level rather than lesson-specific. | Collect feedback on the overall tutoring experience and associate each review with a student account. |
-| 2 Dec 2026 | Restrict review submission to students with at least one completed lesson or explicit administrator approval. | Ensure reviews come from people with a genuine tutoring-service connection while allowing administrator-approved exceptions. |
-| 6 Dec 2026 | Use a transactional outbox and recoverable workers for external side effects. | The repository already contains outbox and queue-worker foundations; this avoids making external API availability part of the database transaction. |
-| 6 Dec 2026 | Add a dedicated package-purchasing and payment-integration phase. | Payment and credit-processing foundations now exist and require a complete provider-to-student workflow. |
-| 6 Dec 2026 | Treat provider-verified payment events, not browser redirects, as the basis for activating purchased credits. | Prevent forged or premature credit grants and make payment processing auditable. |
+| Date       | Decision                                                                                                      | Reason                                                                                                                                              |
+|------------|---------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| 1 Dec 2026 | Use Markdown for project documentation.                                                                       | Easy to maintain in GitHub.                                                                                                                         |
+| 1 Dec 2026 | Retain Flask and SQLAlchemy.                                                                                  | Existing application foundation.                                                                                                                    |
+| 1 Dec 2026 | Investigate Google Calendar as Calendly replacement.                                                          | Greater control over booking functionality.                                                                                                         |
+| 1 Dec 2026 | Build student accounts and database-driven reviews.                                                           | Centralise student management.                                                                                                                      |
+| 2 Dec 2026 | Make reviews service-level rather than lesson-specific.                                                       | Collect feedback on the overall tutoring experience and associate each review with a student account.                                               |
+| 2 Dec 2026 | Restrict review submission to students with at least one completed lesson or explicit administrator approval. | Ensure reviews come from people with a genuine tutoring-service connection while allowing administrator-approved exceptions.                        |
+| 6 Dec 2026 | Use a transactional outbox and recoverable workers for external side effects.                                 | The repository already contains outbox and queue-worker foundations; this avoids making external API availability part of the database transaction. |
+| 6 Dec 2026 | Add a dedicated package-purchasing and payment-integration phase.                                             | Payment and credit-processing foundations now exist and require a complete provider-to-student workflow.                                            |
+| 6 Dec 2026 | Treat provider-verified payment events, not browser redirects, as the basis for activating purchased credits. | Prevent forged or premature credit grants and make payment processing auditable.                                                                    |
+| 6 Dec 2026 | Use PayPal as the initial hosted payment provider. | Establish the initial payment integration target while retaining the ability to add other providers later. |
+| 6 Dec 2026 | Use EUR as the initial payment currency. | Establish a consistent currency for initial package pricing and checkout. |
+| 6 Dec 2026 | Store provider order references separately from provider transaction references. | Providers may expose different identifiers for checkout orders and actual financial transactions. |
+| 6 Dec 2026 | Enforce uniqueness of external payment references within each provider. | Different providers can legitimately issue identical reference strings. |
+| 6 Dec 2026 | Use Alembic autogeneration plugins for named CHECK-constraint detection and PostgreSQL-specific schema comparisons. | Improve automatic detection of schema changes that native Alembic does not fully detect. |
+| 6 Dec 2026 | Verify migrations against a fresh PostgreSQL database in GitHub Actions, separately from the automated test database. | Ensure the real migration chain works independently of SQLAlchemy test-schema creation. |
 
 Add new decisions below. Distinguish confirmed decisions from proposals that still need approval.
 
 # *16. Progress tracking*
 
-The statuses below reflect repository structure and implementation evidence reviewed on 6 December 2026. They are not a claim that the full test suite has passed.
+The statuses below reflect repository structure, implementation evidence and the latest successful CI run on 6 December 2026. The current automated test baseline is 211 passing tests with 92% statement coverage. These results do not indicate that the complete application is production-ready.
 
-| Phase | Status | Current assessment |
-|---|---|---|
-| Existing infrastructure | [x] Inspected | Core Flask application, templates, helpers and extensions exist. |
-| Database and application foundations | [~] | Extensive models, constraints, services and initial migration exist; migration execution and full verification remain. |
-| Student accounts and authentication | [~] | User roles, password-hash storage and token model exist; complete authentication workflows and routes remain. |
-| Administrator dashboard | [~] | Role and audit-log foundations exist; administrative routes and interfaces remain. |
-| Google Calendar integration | [~] | Calendar connection model exists; OAuth and Google API adapters remain. |
-| Availability and scheduling | [~] | Availability models and booking conflict helpers exist; availability calculation, UI and complete booking flow remain. |
-| Student lesson management | [~] | Lesson/history models and credit services exist; student-facing lifecycle workflows remain. |
-| Package purchasing and payments | [~] | Purchase, payment, refund and webhook-processing foundations exist; provider adapters and end-to-end purchase flow remain. |
-| Student reviews | [~] | Review and eligibility models exist; eligibility enforcement, moderation routes and homepage integration remain. |
-| Email notifications and background processing | [~] | Notification/outbox models and worker foundations exist; delivery adapters, handlers and production worker configuration remain. |
-| Security, testing and deployment | [~] | A PostgreSQL-focused test suite and security-related foundations exist; execution results, migration tests, security review and deployment remain. |
-| Calendly removal | [ ] | Wait until the replacement booking system is fully operational. |
+| Phase                                         | Status        | Current assessment                                                                                                                                 |
+|-----------------------------------------------|---------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Existing infrastructure                       | [x] Inspected | Core Flask application, templates, helpers and extensions exist.                                                                                   |
+| Database and application foundations          | [~]           | 	Initial and subsequent migrations apply successfully to a fresh PostgreSQL database in CI; flask db check reports no outstanding changes. Further rollback and PostgreSQL-specific comparator testing remains.|
+| Student accounts and authentication           | [~]           | User roles, password-hash storage and token model exist; complete authentication workflows and routes remain.                                      |
+| Administrator dashboard                       | [~]           | Role and audit-log foundations exist; administrative routes and interfaces remain.                                                                 |
+| Google Calendar integration                   | [~]           | Calendar connection model exists; OAuth and Google API adapters remain.                                                                            |
+| Availability and scheduling                   | [~]           | Availability models and booking conflict helpers exist; availability calculation, UI and complete booking flow remain.                             |
+| Student lesson management                     | [~]           | Lesson/history models and credit services exist; student-facing lifecycle workflows remain.                                                        |
+| Package purchasing and payments               | [~]           | PayPal and EUR selected. Payment references, constraints and migrations implemented. Provider integration and end-to-end purchasing remain.                         |
+| Student reviews                               | [~]           | Review and eligibility models exist; eligibility enforcement, moderation routes and homepage integration remain.                                   |
+| Email notifications and background processing | [~]           | Notification/outbox models and worker foundations exist; delivery adapters, handlers and production worker configuration remain.                   |
+| Security, testing and deployment              | [~]           | GitHub Actions successfully verifies migrations and executes 211 PostgreSQL tests with 92% statement coverage. Security review, additional integration tests and production deployment remain.|
+| Calendly removal                              | [ ]           | Wait until the replacement booking system is fully operational.                                                                                    |
 
-**Development principle:** Update this document as work progresses. Mark tasks complete only after implementation and appropriate testing. Add new tasks whenever additional requirements are discovered. This document is the central reference for the development of the Tutor Tim platform.
+**Development principle:** Update this document as work progresses. Mark tasks complete only after implementation and
+appropriate testing. Add new tasks whenever additional requirements are discovered. This document is the central
+reference for the development of the Tutor Tim platform.
