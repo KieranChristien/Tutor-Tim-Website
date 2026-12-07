@@ -39,7 +39,7 @@ def generate_auth_token() -> tuple[str, str]:
 
 
 def verify_user_password(
-        user: User,
+        user: User | None,
         password: str,
 ) -> bool:
     """
@@ -49,14 +49,15 @@ def verify_user_password(
     """
 
     eligible = (
-            user.is_active
+            user is not None
+            and user.is_active
             and user.deleted_at is None
             and user.anonymized_at is None
     )
 
     password_hash = (
         user.password_hash
-        if eligible
+        if eligible and user is not None
         else None
     )
 
@@ -173,7 +174,12 @@ def authenticate_user(
 
     user = db.session.execute(statement).scalar_one_or_none()
 
-    if user is None or not verify_user_password(user, password):
+    password_valid = verify_user_password(
+        user,
+        password,
+    )
+
+    if user is None or not password_valid:
         raise InvalidCredentialsError(
             "Invalid email/phone number or password."
         )

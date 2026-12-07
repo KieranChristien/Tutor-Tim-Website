@@ -1,0 +1,20 @@
+{% macro render_field(field, help_text=None) -%}
+<div class="auth-field{% if field.errors %} has-errors{% endif %}">
+    {{ field.label(class_="auth-label") }}
+    {{ field(class_="auth-input") }}
+    {% if help_text %}<p class="auth-help">{{ help_text }}</p>{% endif %}
+    {% if field.errors %}
+        <ul class="auth-errors">
+            {% for error in field.errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro render_form_errors(form) -%}
+    {% if form.form_errors is defined and form.form_errors %}
+        <ul class="auth-form-errors">
+            {% for error in form.form_errors %}<li>{{ error }}</li>{% endfor %}
+        </ul>
+    {% endif %}
+{%- endmacro %}

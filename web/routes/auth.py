@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 from flask import (
     Blueprint,
@@ -28,7 +29,7 @@ from web.extensions import (
 from web.models.audit_log import AuditActorType, AuditLog
 from web.forms.auth import LoginForm, ReauthenticationForm, RegisterForm
 from web.models.user import User
-from web.security.rate_limits import authenticated_user_key, login_pair_key
+from web.security.rate_limits import authenticated_user_key, login_pair_key, identifier_fingerprint
 from web.services.auth import (
     authenticate_user,
     verify_user_password, register_user, InvalidCredentialsError, UserLoginError, UserRegistrationError,
@@ -226,7 +227,7 @@ def login():
 
             audit_log = AuditLog(
                 actor_user_id=None,
-                actor_type=AuditActorType.USER,
+                actor_type=AuditActorType.UNAUTHENTICATED,
                 action="auth.login.failed",
                 entity_type="user",
                 entity_id=None,
@@ -257,41 +258,26 @@ def login():
                 "error",
             )
 
-            audit_log = AuditLog(
-                actor_user_id=None,
-                actor_type=AuditActorType.USER,
-                action="auth.login.failed",
-                entity_type="user",
-                entity_id=None,
-                metadata_={
-                    "identifier_type": identifier_type,
-                },
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
-            )
-
-            db.session.add(audit_log)
-
-            if not commit_session(
-                    error_message=None,
-                    debug_message="Failed to commit failed login and audit event.",
-            ):
-                abort(500)
-
             return render_template("auth/login.html", form=form)
 
         # Record the successful login.
         user.last_login_at = datetime.now(timezone.utc)
 
         audit_log = AuditLog(
-            actor_user_id=user.id,
-            actor_type=AuditActorType.USER,
-            action="auth.login.succeeded",
-            entity_type="user",
-            entity_id=str(user.id),
+            actor_user_id=None,
+            actor_type=AuditActorType.UNAUTHENTICATED,
+
+            action="auth.login.failed",
+
+            entity_type="authentication_attempt",
+            entity_id=uuid4().hex,
+
             metadata_={
                 "identifier_type": identifier_type,
+                "identifier_fingerprint": identifier_fingerprint(),
+                "reason": "invalid_credentials",
             },
+
             ip_address=request.remote_addr,
             user_agent=request.user_agent.string[:500] or None,
         )
@@ -463,9 +449,10 @@ def logout():
 
     return redirect(url_for('main.home'), 303)
 
+
 # TODO: Implement email/phone verification
 
-@auth.route('/<int:user_id>/verify-credentials', methods=["GET", "POST"])
+@auth.route('/verify-email', methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
     key_func=get_remote_address,
@@ -476,12 +463,27 @@ def logout():
     key_func=login_pair_key,
     methods=["POST"],
 )
-def verify_credentials(user_id: int):
+def verify_email():
     return ""
+
+@auth.route('/verify-phone', methods=["GET", "POST"])
+@limiter.limit(
+    "5 per hour; 15 per day",
+    key_func=get_remote_address,
+    methods=["POST"],
+)
+@limiter.limit(
+    "3 per hour",
+    key_func=login_pair_key,
+    methods=["POST"],
+)
+def verify_phone():
+    return ""
+
 
 # TODO: Implement password resetting
 
-@auth.route('/<int:user_id>/forgot-password', methods=["GET", "POST"])
+@auth.route('/forgot-password', methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
     key_func=get_remote_address,
@@ -492,11 +494,11 @@ def verify_credentials(user_id: int):
     key_func=login_pair_key,
     methods=["POST"],
 )
-def forgot_password(user_id: int):
+def forgot_password():
     return ""
 
 
-@auth.route('/<int:user_id>/password-reset', methods=["GET", "POST"])
+@auth.route('/password-reset', methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
     key_func=get_remote_address,
@@ -507,5 +509,5 @@ def forgot_password(user_id: int):
     key_func=login_pair_key,
     methods=["POST"],
 )
-def password_reset(user_id: int):
+def password_reset():
     return ""

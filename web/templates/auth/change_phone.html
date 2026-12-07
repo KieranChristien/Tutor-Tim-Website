@@ -1,0 +1,14 @@
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_field, render_form_errors %}
+{% block title %}Change phone number | Tutor Tim{% endblock %}
+{% block eyebrow %}Account details{% endblock %}
+{% block heading %}Change your phone number{% endblock %}
+{% block intro %}We'll send a verification code or link to the new number. Your current phone number remains on your account until the new number is verified.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.change_phone') }}">
+    {{ form.hidden_tag() }}
+    {{ render_form_errors(form) }}
+    {{ render_field(form.phone_number, help_text="Use international format, e.g. +27123456789.") }}
+    {{ form.submit(class_="btn auth-submit") }}
+</form>
+{% endblock %}

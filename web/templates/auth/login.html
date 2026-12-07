@@ -1,10 +1,20 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Title</title>
-</head>
-<body>
-
-</body>
-</html>
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_field, render_form_errors %}
+{% block title %}Log in | Tutor Tim{% endblock %}
+{% block eyebrow %}Welcome back{% endblock %}
+{% block heading %}Log in to your account{% endblock %}
+{% block intro %}Use the email address or phone number associated with your Tutor Tim account.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.login', next=request.args.get('next')) if request.args.get('next') else url_for('auth.login') }}">
+    {{ form.hidden_tag() }}
+    {{ render_form_errors(form) }}
+    {{ render_field(form.email, help_text="Enter your email address, or leave this blank to use your phone number.") }}
+    {{ render_field(form.phone_number, help_text="Enter your phone number in international format, or leave this blank to use your email.") }}
+    {{ render_field(form.password) }}
+    {{ form.submit(class_="btn auth-submit") }}
+</form>
+<div class="auth-links">
+    <a href="{{ url_for('auth.forgot_password') }}">Forgot your password?</a>
+    <a href="{{ url_for('auth.register') }}">Create an account</a>
+</div>
+{% endblock %}

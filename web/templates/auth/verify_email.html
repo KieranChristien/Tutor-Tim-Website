@@ -1,0 +1,13 @@
+{% extends "auth/_base.html" %}
+{% block title %}Verify your email | Tutor Tim{% endblock %}
+{% block eyebrow %}Email verification{% endblock %}
+{% block heading %}Verify your email address{% endblock %}
+{% block intro %}Confirm that you can access this email address. The verification link is single-use and expires automatically.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.verify_email', token=token) }}">
+    {{ form.hidden_tag() }}
+    <p>Continue only if you requested this verification. Selecting the button below will consume the verification token.</p>
+    <button class="btn auth-submit" type="submit">Confirm email address</button>
+</form>
+<div class="auth-links"><a href="{{ url_for('auth.login') }}">Return to login</a></div>
+{% endblock %}

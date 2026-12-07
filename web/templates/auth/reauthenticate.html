@@ -1,0 +1,15 @@
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_field, render_form_errors %}
+{% block title %}Confirm your identity | Tutor Tim{% endblock %}
+{% block eyebrow %}Security check{% endblock %}
+{% block heading %}Confirm it's you{% endblock %}
+{% block intro %}For your security, enter your current password before continuing to this sensitive area of your account.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.reauthenticate', next=next_url) if next_url else url_for('auth.reauthenticate') }}">
+    {{ form.hidden_tag() }}
+    {{ render_form_errors(form) }}
+    {{ render_field(form.password) }}
+    {{ form.submit(class_="btn auth-submit") }}
+</form>
+<div class="auth-note">If you did not request this security check, you can return to the <a href="{{ url_for('main.home') }}">homepage</a>.</div>
+{% endblock %}

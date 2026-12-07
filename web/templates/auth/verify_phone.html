@@ -1,0 +1,13 @@
+{% extends "auth/_base.html" %}
+{% block title %}Verify your phone | Tutor Tim{% endblock %}
+{% block eyebrow %}Phone verification{% endblock %}
+{% block heading %}Verify your phone number{% endblock %}
+{% block intro %}Confirm that you control this phone number. The verification code or link is single-use and expires automatically.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.verify_phone', token=token) }}">
+    {{ form.hidden_tag() }}
+    <p>Continue only if you requested this verification. Selecting the button below will consume the verification token.</p>
+    <button class="btn auth-submit" type="submit">Confirm phone number</button>
+</form>
+<div class="auth-links"><a href="{{ url_for('auth.login') }}">Return to login</a></div>
+{% endblock %}

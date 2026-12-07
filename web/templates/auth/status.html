@@ -1,0 +1,8 @@
+{% extends "auth/_base.html" %}
+{% block title %}{{ title|default('Account update') }} | Tutor Tim{% endblock %}
+{% block eyebrow %}Account security{% endblock %}
+{% block heading %}{{ title|default('Account update') }}{% endblock %}
+{% block intro %}{{ message|default('Your request has been processed.') }}{% endblock %}
+{% block content %}
+<div class="auth-actions"><a class="btn" href="{{ return_url|default(url_for('auth.login')) }}">{{ return_label|default('Continue') }}</a></div>
+{% endblock %}

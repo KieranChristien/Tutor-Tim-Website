@@ -1,0 +1,9 @@
+{% extends "auth/_base.html" %}
+{% block title %}Check your messages | Tutor Tim{% endblock %}
+{% block eyebrow %}Account recovery{% endblock %}
+{% block heading %}Check your messages{% endblock %}
+{% block intro %}If an eligible account matches the details you provided, recovery instructions will be sent to its verified contact method. For security, this page does not confirm whether an account exists.{% endblock %}
+{% block content %}
+<div class="auth-actions"><a class="btn" href="{{ url_for('auth.login') }}">Return to login</a></div>
+<p class="auth-note">Only use a password-reset link that you requested. Never share it with anyone.</p>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "auth/_base.html" %}
+{% block title %}Verify your contact details | Tutor Tim{% endblock %}
+{% block eyebrow %}One more step{% endblock %}
+{% block heading %}Check your messages{% endblock %}
+{% block intro %}We've queued a verification message for the contact method you provided. Follow its instructions to verify your account. The message may take a few minutes to arrive.{% endblock %}
+{% block content %}
+<p>If it doesn't arrive, check your spam folder or request another verification message from the account page. Do not share the verification link or code.</p>
+<div class="auth-actions"><a class="btn" href="{{ url_for('auth.login') }}">Go to login</a></div>
+{% endblock %}

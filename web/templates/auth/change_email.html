@@ -1,0 +1,14 @@
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_field, render_form_errors %}
+{% block title %}Change email address | Tutor Tim{% endblock %}
+{% block eyebrow %}Account details{% endblock %}
+{% block heading %}Change your email address{% endblock %}
+{% block intro %}We'll send a confirmation link to the new address. Your current email address remains on your account until the new address is verified.{% endblock %}
+{% block content %}
+<form class="auth-form" method="post" action="{{ url_for('auth.change_email') }}">
+    {{ form.hidden_tag() }}
+    {{ render_form_errors(form) }}
+    {{ render_field(form.email) }}
+    {{ form.submit(class_="btn auth-submit") }}
+</form>
+{% endblock %}
