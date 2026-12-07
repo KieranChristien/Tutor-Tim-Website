@@ -85,6 +85,7 @@ def app():
             "FLASK_KEY",
             "FLASK_DEBUG",
             "RATELIMIT_STORAGE_URI",
+            "RATELIMIT_HMAC_KEY",
         )
     }
 
@@ -100,6 +101,7 @@ def app():
         os.environ["FLASK_KEY"] = "pytest-only-secret-key"
         os.environ["FLASK_DEBUG"] = "false"
         os.environ["RATELIMIT_STORAGE_URI"] = "memory://"
+        os.environ["RATELIMIT_HMAC_KEY"] = "pytest-only-hmac-key"
 
         # --------------------------------------------------
         # Create application
