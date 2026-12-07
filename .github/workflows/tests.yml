@@ -33,7 +33,8 @@ jobs:
     env:
       FLASK_KEY: ci-test-only-secret
       FLASK_DEBUG: "false"
-      STORAGE_URI: memory://
+      RATELIMIT_STORAGE_URI: memory://
+      RATELIMIT_HMAC_KEY: ci-test-only-hmac-key
 
     steps:
       - name: Checkout repository
