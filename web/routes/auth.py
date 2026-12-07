@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -27,14 +27,18 @@ from web.extensions import (
     login_manager,
 )
 from web.models.audit_log import AuditActorType, AuditLog
-from web.forms.auth import LoginForm, ReauthenticationForm, RegisterForm
+from web.forms.auth import LoginForm, ReauthenticationForm, RegisterForm, VerifyTokenForm, ResendVerificationForm
+from web.models.auth import AuthTokenPurpose, AuthToken
 from web.models.user import User
-from web.security.rate_limits import authenticated_user_key, login_pair_key, identifier_fingerprint
+from web.security.rate_limits import authenticated_user_key, login_pair_key, identifier_fingerprint, \
+    pending_verification_key
 from web.services.auth import (
     authenticate_user,
     verify_user_password, register_user, InvalidCredentialsError, UserLoginError, UserRegistrationError,
-    UserAlreadyRegisteredError,
+    UserAlreadyRegisteredError, is_identifier_verified,
 )
+from web.services.auth_notifications import queue_verification_notification
+from web.services.auth_tokens import issue_auth_token, InvalidAuthTokenError, consume_auth_token, inspect_auth_token
 from web.services.database import commit_session
 
 auth = Blueprint('auth', __name__)
@@ -76,6 +80,21 @@ def load_user(user_id: str) -> User | None:
         return None
 
     if user.anonymized_at is not None:
+        return None
+
+    has_verified_identifier = (
+            (
+                    user.email is not None
+                    and user.email_verified_at is not None
+            )
+            or
+            (
+                    user.phone_number is not None
+                    and user.phone_verified_at is not None
+            )
+    )
+
+    if not has_verified_identifier:
         return None
 
     return user
@@ -139,6 +158,34 @@ def register():
 
             return render_template("auth/register.html", form=form)
 
+        if email:
+            purpose = AuthTokenPurpose.VERIFY_EMAIL
+            destination = email
+            expires_in = current_app.config[
+                "AUTH_TOKEN_TTLS"
+            ][purpose.value]
+
+        else:
+            purpose = AuthTokenPurpose.VERIFY_PHONE
+            destination = phone_number
+            expires_in = current_app.config[
+                "AUTH_TOKEN_TTLS"
+            ][purpose.value]
+
+        raw_token = issue_auth_token(
+            user=user,
+            purpose=purpose,
+            destination=destination,
+            expires_in=expires_in,
+        )
+
+        queue_verification_notification(
+            user=user,
+            purpose=purpose,
+            destination=destination,
+            raw_token=raw_token,
+        )
+
         audit_log = AuditLog(
             actor_user_id=user.id,
             actor_type=AuditActorType.USER,
@@ -160,19 +207,16 @@ def register():
         ):
             abort(500)
 
-        # Clear pre-authentication session state.
         session.clear()
 
-        # Establish a fresh authenticated session.
-        login_user(user, fresh=True)
+        session["pending_verification_user_id"] = user.id
 
-        current_app.logger.info(
-            "User registration successful. user_id=%s identifier_type=%s",
-            user.id,
-            identifier_type,
+        session["pending_verification_purpose"] = purpose.value
+
+        return redirect(
+            url_for("auth.verification_pending"),
+            code=303,
         )
-
-        return redirect(url_for("main.home"))
 
     return render_template(
         "auth/register.html",
@@ -259,6 +303,31 @@ def login():
             )
 
             return render_template("auth/login.html", form=form)
+
+        if not is_identifier_verified(
+                user,
+                email=email,
+                phone_number=phone_number,
+        ):
+            session.clear()
+
+            session["pending_verification_user_id"] = user.id
+
+            session["pending_verification_purpose"] = (
+                AuthTokenPurpose.VERIFY_EMAIL.value
+                if email
+                else AuthTokenPurpose.VERIFY_PHONE.value
+            )
+
+            flash(
+                "You must verify the contact method you used before you can sign in.",
+                "warning",
+            )
+
+            return redirect(
+                url_for("auth.verification_pending"),
+                code=303,
+            )
 
         # Record the successful login.
         user.last_login_at = datetime.now(timezone.utc)
@@ -450,35 +519,381 @@ def logout():
     return redirect(url_for('main.home'), 303)
 
 
-# TODO: Implement email/phone verification
-
-@auth.route('/verify-email', methods=["GET", "POST"])
+@auth.route("/verify-email", methods=["GET", "POST"])
 @limiter.limit(
-    "5 per hour; 15 per day",
+    "10 per minute",
     key_func=get_remote_address,
-    methods=["POST"],
-)
-@limiter.limit(
-    "3 per hour",
-    key_func=login_pair_key,
     methods=["POST"],
 )
 def verify_email():
-    return ""
+    raw_token = request.values.get("token", "")
 
-@auth.route('/verify-phone', methods=["GET", "POST"])
+    form = VerifyTokenForm()
+
+    if request.method == "GET":
+
+        token = inspect_auth_token(
+            raw_token=raw_token,
+            purpose=AuthTokenPurpose.VERIFY_EMAIL,
+        )
+
+        if token is None:
+            return render_template(
+                "auth/status.html",
+                title="Invalid verification link",
+                message=(
+                    "This verification link is invalid, "
+                    "expired or has already been used."
+                ),
+            )
+
+    elif form.validate_on_submit():
+
+        try:
+            token, user = consume_auth_token(
+                raw_token=raw_token,
+                purpose=AuthTokenPurpose.VERIFY_EMAIL,
+            )
+
+            # Ensure the token still refers to the user's
+            # current email address.
+            if (
+                    token.destination is None
+                    or token.destination != user.email
+            ):
+                raise InvalidAuthTokenError
+
+            if (
+                    not user.is_active
+                    or bool(user.deleted_at is not None)
+                    or bool(user.anonymized_at is not None)
+            ):
+                raise InvalidAuthTokenError
+
+            user.email_verified_at = datetime.now(
+                timezone.utc
+            )
+
+            audit_log = AuditLog(
+                actor_user_id=user.id,
+                actor_type=AuditActorType.USER,
+                action="auth.email.verified",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata_={},
+                ip_address=request.remote_addr,
+                user_agent=(
+                        request.user_agent.string[:500] or None
+                ),
+            )
+
+            db.session.add(audit_log)
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message=(
+                            "Failed to commit email verification."
+                    ),
+            ):
+                abort(500)
+
+            session.clear()
+
+            flash(
+                "Your email address has been verified. "
+                "You can now log in.",
+                "success",
+            )
+
+            return redirect(
+                url_for("auth.login"),
+                code=303,
+            )
+
+        except InvalidAuthTokenError:
+            db.session.rollback()
+
+            flash(
+                "This verification link is invalid, "
+                "expired or has already been used.",
+                "error",
+            )
+
+            return render_template(
+                "auth/status.html",
+                title="Verification failed",
+                message=(
+                    "Please request a new verification link."
+                ),
+            )
+
+    return render_template(
+        "auth/verify_email.html",
+        token=raw_token,
+        form=form,
+    )
+
+
+@auth.route("/verify-phone", methods=["GET", "POST"])
 @limiter.limit(
-    "5 per hour; 15 per day",
+    "10 per minute",
+    key_func=get_remote_address,
+    methods=["POST"],
+)
+def verify_phone():
+    raw_token = request.values.get("token", "")
+
+    form = VerifyTokenForm()
+
+    if request.method == "GET":
+
+        token = inspect_auth_token(
+            raw_token=raw_token,
+            purpose=AuthTokenPurpose.VERIFY_PHONE,
+        )
+
+        if token is None:
+            return render_template(
+                "auth/status.html",
+                title="Invalid verification link",
+                message=(
+                    "This verification link is invalid, "
+                    "expired or has already been used."
+                ),
+            )
+
+    elif form.validate_on_submit():
+
+        try:
+            token, user = consume_auth_token(
+                raw_token=raw_token,
+                purpose=AuthTokenPurpose.VERIFY_PHONE,
+            )
+
+            if (
+                    token.destination is None
+                    or token.destination != user.phone_number
+            ):
+                raise InvalidAuthTokenError
+
+            if (
+                    not user.is_active
+                    or bool(user.deleted_at is not None)
+                    or bool(user.anonymized_at is not None)
+            ):
+                raise InvalidAuthTokenError
+
+            user.phone_verified_at = datetime.now(
+                timezone.utc
+            )
+
+            db.session.add(
+                AuditLog(
+                    actor_user_id=user.id,
+                    actor_type=AuditActorType.USER,
+                    action="auth.phone.verified",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata_={},
+                    ip_address=request.remote_addr,
+                    user_agent=(
+                            request.user_agent.string[:500] or None
+                    ),
+                )
+            )
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message=(
+                            "Failed to commit phone verification."
+                    ),
+            ):
+                abort(500)
+
+            session.clear()
+
+            flash(
+                "Your phone number has been verified. "
+                "You can now log in.",
+                "success",
+            )
+
+            return redirect(
+                url_for("auth.login"),
+                code=303,
+            )
+
+        except InvalidAuthTokenError:
+
+            db.session.rollback()
+
+            return render_template(
+                "auth/status.html",
+                title="Verification failed",
+                message=(
+                    "Please request a new verification message."
+                ),
+            )
+
+    return render_template(
+        "auth/verify_phone.html",
+        token=raw_token,
+        form=form,
+    )
+
+
+@auth.route(
+    "/verification-pending",
+    methods=["GET", "POST"],
+)
+@limiter.limit(
+    "5 per hour",
     key_func=get_remote_address,
     methods=["POST"],
 )
 @limiter.limit(
     "3 per hour",
-    key_func=login_pair_key,
+    key_func=pending_verification_key,
     methods=["POST"],
 )
-def verify_phone():
-    return ""
+def verification_pending():
+    user_id = session.get(
+        "pending_verification_user_id"
+    )
+
+    purpose_value = session.get(
+        "pending_verification_purpose"
+    )
+
+    if not user_id or not purpose_value:
+        return redirect(
+            url_for("auth.login"),
+            code=303,
+        )
+
+    user = db.session.get(User, user_id)
+
+    if user is None or not user.is_active:
+        session.clear()
+
+        return redirect(
+            url_for("auth.login"),
+            code=303,
+        )
+
+    try:
+        purpose = AuthTokenPurpose(purpose_value)
+    except ValueError:
+        session.clear()
+        return redirect(url_for("auth.login"), 303)
+
+    if purpose == AuthTokenPurpose.VERIFY_EMAIL:
+        destination = user.email
+        verified = user.email_verified_at is not None
+
+    elif purpose == AuthTokenPurpose.VERIFY_PHONE:
+        destination = user.phone_number
+        verified = user.phone_verified_at is not None
+
+    else:
+        session.clear()
+        abort(400)
+
+    if not destination:
+        session.clear()
+        return redirect(url_for("auth.login"), 303)
+
+    if verified:
+        session.clear()
+
+        flash(
+            "Your contact details have already been verified. "
+            "Please log in.",
+            "success",
+        )
+
+        return redirect(
+            url_for("auth.login"),
+            code=303,
+        )
+
+    form = ResendVerificationForm()
+
+    if form.validate_on_submit():
+
+        now = datetime.now(timezone.utc)
+
+        # Avoid sending a new message every time the
+        # form is submitted.
+        recent_token = db.session.scalar(
+            db.select(AuthToken)
+            .where(
+                AuthToken.user_id == user.id,
+                AuthToken.purpose == purpose,
+                AuthToken.created_at >= (now - timedelta(minutes=2)),
+            )
+            .order_by(AuthToken.created_at.desc())
+            .limit(1)
+        )
+
+        if recent_token is None:
+
+            raw_token = issue_auth_token(
+                user=user,
+                purpose=purpose,
+                destination=destination,
+                expires_in=current_app.config[
+                    "AUTH_TOKEN_TTLS"
+                ][purpose.value],
+            )
+
+            queue_verification_notification(
+                user=user,
+                purpose=purpose,
+                destination=destination,
+                raw_token=raw_token,
+            )
+
+            db.session.add(
+                AuditLog(
+                    actor_user_id=None,
+                    actor_type=AuditActorType.UNAUTHENTICATED,
+                    action="auth.verification.resent",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata_={
+                        "purpose": purpose.value,
+                    },
+                    ip_address=request.remote_addr,
+                    user_agent=(
+                            request.user_agent.string[:500] or None
+                    ),
+                )
+            )
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message=(
+                            "Failed to queue verification notification."
+                    ),
+            ):
+                abort(500)
+
+        flash(
+            "If a new verification message could be sent, "
+            "it has been queued. Check your messages.",
+            "success",
+        )
+
+        return redirect(
+            url_for("auth.verification_pending"),
+            code=303,
+        )
+
+    return render_template(
+        "auth/verification_pending.html",
+        form=form,
+    )
 
 
 # TODO: Implement password resetting

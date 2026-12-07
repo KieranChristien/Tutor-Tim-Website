@@ -110,6 +110,7 @@ def consume_auth_token(
         select(User)
         .where(User.id == reference.user_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
 
     if user is None:
@@ -119,6 +120,7 @@ def consume_auth_token(
         select(AuthToken)
         .where(AuthToken.id == reference.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
 
     if token is None:
@@ -139,3 +141,31 @@ def consume_auth_token(
     token.used_at = now
 
     return token, user
+
+
+def inspect_auth_token(
+        *,
+        raw_token: str,
+        purpose: AuthTokenPurpose,
+) -> AuthToken | None:
+    """Check a token without consuming it."""
+
+    if not isinstance(raw_token, str) or not raw_token:
+        return None
+
+    try:
+        token_hash = _hash_token(raw_token)
+    except (UnicodeEncodeError, ValueError):
+        return None
+
+    now = datetime.now(timezone.utc)
+
+    return db.session.scalar(
+        select(AuthToken).where(
+            AuthToken.token_hash == token_hash,
+            AuthToken.purpose == purpose,
+            AuthToken.used_at.is_(None),
+            AuthToken.revoked_at.is_(None),
+            AuthToken.expires_at > now,
+        )
+    )

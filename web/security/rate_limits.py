@@ -79,3 +79,19 @@ def authenticated_user_key() -> str:
         return f"user:{current_user.id}"
 
     return f"ip:{get_remote_address()}"
+
+
+from flask import session
+
+
+def pending_verification_key() -> str:
+    """Identify the limited verification-pending session."""
+
+    user_id = session.get(
+        "pending_verification_user_id"
+    )
+
+    if isinstance(user_id, int) and not isinstance(user_id, bool):
+        return f"pending-verification:user:{user_id}"
+
+    return f"pending-verification:ip:{get_remote_address()}"

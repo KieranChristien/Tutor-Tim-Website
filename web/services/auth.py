@@ -1,7 +1,6 @@
 import hashlib
 import secrets
 
-from flask import g
 from sqlalchemy.exc import IntegrityError
 
 from web.extensions import db
@@ -24,6 +23,26 @@ class UserLoginError(Exception):
 
 class InvalidCredentialsError(UserLoginError):
     """Raised when the supplied login credentials are invalid."""
+
+
+def is_identifier_verified(
+        user: User,
+        *,
+        email: str | None,
+        phone_number: str | None,
+) -> bool:
+    """
+    Check whether the exact identifier used for login
+    has been verified.
+    """
+
+    if email:
+        return user.email_verified_at is not None
+
+    if phone_number:
+        return user.phone_verified_at is not None
+
+    return False
 
 
 def generate_auth_token() -> tuple[str, str]:

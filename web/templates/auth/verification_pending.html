@@ -4,6 +4,31 @@
 {% block heading %}Check your messages{% endblock %}
 {% block intro %}We've queued a verification message for the contact method you provided. Follow its instructions to verify your account. The message may take a few minutes to arrive.{% endblock %}
 {% block content %}
-<p>If it doesn't arrive, check your spam folder or request another verification message from the account page. Do not share the verification link or code.</p>
-<div class="auth-actions"><a class="btn" href="{{ url_for('auth.login') }}">Go to login</a></div>
+
+<p>
+    We've queued a verification message for your
+    registration contact method.
+</p>
+
+<p>
+    Follow the instructions in the message to verify
+    your account before logging in.
+</p>
+
+<form
+        class="auth-form"
+        method="post"
+        action="{{ url_for('auth.verification_pending') }}"
+>
+    {{ form.hidden_tag() }}
+
+    {{ form.submit(class_="btn auth-submit") }}
+</form>
+
+<div class="auth-links">
+    <a href="{{ url_for('auth.login') }}">
+        Return to login
+    </a>
+</div>
+
 {% endblock %}

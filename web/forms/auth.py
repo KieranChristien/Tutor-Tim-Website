@@ -203,3 +203,11 @@ class ReauthenticationForm(FlaskForm):
     )
 
     submit = SubmitField("Submit")
+
+
+class VerifyTokenForm(FlaskForm):
+    submit = SubmitField("Confirm")
+
+
+class ResendVerificationForm(FlaskForm):
+    submit = SubmitField("Resend verification message")
