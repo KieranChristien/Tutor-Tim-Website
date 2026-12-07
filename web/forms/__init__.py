@@ -1,0 +1,1 @@
+from web.forms.auth import LoginForm, RegisterForm

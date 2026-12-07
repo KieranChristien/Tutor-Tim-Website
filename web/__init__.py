@@ -33,8 +33,10 @@ def create_app() -> Flask:
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Please log in to access this page."
     login_manager.login_message_category = "notice"
-    login_manager.refresh_view = "auth.login"
+    login_manager.refresh_view = "auth.reauthenticate"
     login_manager.needs_refresh_message = "Please reauthenticate to access this page."
+    login_manager.needs_refresh_message_category = "warning"
+    login_manager.session_protection = "strong"
 
     import web.models  # noqa: F401
 
@@ -45,5 +47,13 @@ def create_app() -> Flask:
     from web.routes import register_blueprints
 
     register_blueprints(app)
+
+    # --------------------------------------------------
+    # Register error handlers
+    # --------------------------------------------------
+
+    from web.error_handlers import register_error_handlers
+
+    register_error_handlers(app)
 
     return app

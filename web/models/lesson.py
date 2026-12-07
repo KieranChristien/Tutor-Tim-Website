@@ -71,11 +71,13 @@ class Lesson(db.Model):
             name="ck_lessons_maintain_time_chronology",
         ),
         CheckConstraint(
-            """
-            updated_at >= created_at
-            AND archived_at >= updated_at
-            """,
-            name="ck_lessons_maintain_chronology",
+            "updated_at >= created_at",
+            name="ck_lessons_updated_at_chronology",
+        ),
+
+        CheckConstraint(
+            "archived_at IS NULL OR archived_at >= updated_at",
+            name="ck_lessons_archived_at_chronology",
         ),
         CheckConstraint(
             f"""
@@ -354,6 +356,36 @@ class LessonHistory(db.Model):
         CheckConstraint(
             "length(trim(reason)) > 0 OR reason IS NULL",
             name="ck_lesson_history_reason",
+        ),
+        CheckConstraint(
+            """
+            (
+                old_start_at IS NULL
+                AND old_end_at IS NULL
+            )
+            OR
+            (
+                old_start_at IS NOT NULL
+                AND old_end_at IS NOT NULL
+                AND old_end_at > old_start_at
+            )
+            """,
+            name="ck_lesson_history_old_time_chronology",
+        ),
+        CheckConstraint(
+            """
+            (
+                new_start_at IS NULL
+                AND new_end_at IS NULL
+            )
+            OR
+            (
+                new_start_at IS NOT NULL
+                AND new_end_at IS NOT NULL
+                AND new_end_at > new_start_at
+            )
+            """,
+            name="ck_lesson_history_new_time_chronology",
         ),
     )
 

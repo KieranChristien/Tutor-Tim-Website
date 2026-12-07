@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 
 from web import db
 from web.models.lesson import Lesson, LessonStatus
+from web.services.database import get_constraint_name
 
 
 def has_booking_conflict(
@@ -20,17 +21,6 @@ def has_booking_conflict(
     )
 
     return conflict is not None
-
-
-def get_constraint_name(error):
-    original = error.orig
-    diagnostics = getattr(original, "diag", None)
-
-    return getattr(
-        diagnostics,
-        "constraint_name",
-        None,
-    )
 
 
 def save_booking(lesson):

@@ -8,9 +8,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,7 +45,25 @@ class AuthToken(db.Model):
         CheckConstraint(
             "used_at IS NULL OR revoked_at IS NULL",
             name="ck_auth_tokens_not_used_and_revoked",
-        )
+        ),
+        CheckConstraint(
+            "used_at IS NULL OR used_at >= created_at",
+            name="ck_auth_tokens_used_at_chronology",
+        ),
+        CheckConstraint(
+            "revoked_at IS NULL OR revoked_at >= created_at",
+            name="ck_auth_tokens_revoked_at_chronology",
+        ),
+
+        Index(
+            "uq_auth_tokens_outstanding_user_purpose",
+            "user_id",
+            "purpose",
+            unique=True,
+            postgresql_where=text(
+                "used_at IS NULL AND revoked_at IS NULL"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(

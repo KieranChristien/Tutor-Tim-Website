@@ -166,6 +166,14 @@ class Payment(db.Model):
             "provider_reference",
             name="uq_payments_provider_reference",
         ),
+        CheckConstraint(
+            "updated_at >= created_at",
+            name="ck_payments_updated_at_chronology",
+        ),
+        CheckConstraint(
+            "paid_at IS NULL OR paid_at >= created_at",
+            name="ck_payments_paid_at_chronology",
+        ),
 
         Index(
             "uq_payments_one_non_retryable_payment_per_package",
@@ -562,6 +570,37 @@ class PaymentWebhookEvent(db.Model):
             )
             """,
             name="ck_payment_webhook_events_terminal_timestamps",
+        ),
+        CheckConstraint(
+            "available_at >= received_at",
+            name="ck_payment_webhook_events_available_at_chronology",
+        ),
+        CheckConstraint(
+            """
+            last_attempt_at IS NULL
+            OR last_attempt_at >= received_at
+            """,
+            name="ck_payment_webhook_events_last_attempt_chronology",
+        ),
+        CheckConstraint(
+            """
+            lease_expires_at IS NULL
+            OR (
+                last_attempt_at IS NOT NULL
+                AND lease_expires_at > last_attempt_at
+            )
+            """,
+            name="ck_payment_webhook_events_lease_chronology",
+        ),
+        CheckConstraint(
+            """
+            (processed_at IS NULL OR processed_at >= received_at)
+            AND
+            (ignored_at IS NULL OR ignored_at >= received_at)
+            AND
+            (dead_lettered_at IS NULL OR dead_lettered_at >= received_at)
+            """,
+            name="ck_payment_webhook_events_terminal_chronology",
         ),
 
         UniqueConstraint(

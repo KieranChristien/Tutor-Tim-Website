@@ -101,6 +101,30 @@ class Notification(db.Model):
         """,
             name="ck_notifications_sent_at_status",
         ),
+        CheckConstraint(
+            """
+            last_attempt_at IS NULL
+            OR last_attempt_at >= created_at
+            """,
+            name="ck_notifications_last_attempt_chronology",
+        ),
+        CheckConstraint(
+            """
+            sent_at IS NULL
+            OR sent_at >= created_at
+            """,
+            name="ck_notifications_sent_at_chronology",
+        ),
+        CheckConstraint(
+            """
+            lease_expires_at IS NULL
+            OR (
+                last_attempt_at IS NOT NULL
+                AND lease_expires_at > last_attempt_at
+            )
+            """,
+            name="ck_notifications_lease_chronology",
+        ),
 
         Index(
             "ix_notifications_ready",

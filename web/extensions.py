@@ -74,11 +74,22 @@ Base.registry.type_annotation_map = {
 }
 
 db = SQLAlchemy(model_class=Base)
-migrate = Migrate()
+migrate = Migrate(compare_server_default=True)
 
 limiter = Limiter(
     key_func=get_remote_address,
-    default_limits=["200 per day", "50 per hour"],
+
+    default_limits=[
+        "200 per day",
+        "50 per hour",
+    ],
+
+    meta_limits=[
+        "5 per minute",
+        "30 per hour",
+    ],
+
+    strategy="moving-window",
 )
 
 login_manager = LoginManager()

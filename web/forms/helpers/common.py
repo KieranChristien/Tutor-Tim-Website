@@ -1,7 +1,12 @@
 from wtforms.validators import DataRequired, InputRequired
 
 
-def strip_string(value):
+def lower_string(value: str | None):
+    """Lowercase string fields."""
+    return value.lower() if isinstance(value, str) else value
+
+
+def strip_string(value: str | None):
     """Remove leading and trailing whitespace from string fields."""
     return value.strip() if isinstance(value, str) else value
 

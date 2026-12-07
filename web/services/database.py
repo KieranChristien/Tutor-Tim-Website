@@ -10,6 +10,17 @@ from web.extensions import db
 logger = logging.getLogger(__name__)
 
 
+def get_constraint_name(error):
+    original = error.orig
+    diagnostics = getattr(original, "diag", None)
+
+    return getattr(
+        diagnostics,
+        "constraint_name",
+        None,
+    )
+
+
 def commit_session(
         *,
         success_message: str | None = None,

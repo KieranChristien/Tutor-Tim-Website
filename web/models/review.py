@@ -48,6 +48,13 @@ class Review(db.Model):
             name="ck_reviews_maintain_update_chronology",
         ),
         CheckConstraint(
+            """
+            moderated_at IS NULL
+            OR moderated_at >= submitted_at
+            """,
+            name="ck_reviews_moderated_at_chronology",
+        ),
+        CheckConstraint(
             f"""
             (
                 moderation_status = '{ReviewModerationStatus.PENDING.value}'

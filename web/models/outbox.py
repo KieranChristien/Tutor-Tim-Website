@@ -110,6 +110,42 @@ class OutboxEvent(db.Model):
             "event_key",
             name="uq_outbox_events_event_key",
         ),
+        CheckConstraint(
+            "available_at >= created_at",
+            name="ck_outbox_events_available_at_chronology",
+        ),
+        CheckConstraint(
+            """
+            last_attempt_at IS NULL
+            OR last_attempt_at >= created_at
+            """,
+            name="ck_outbox_events_last_attempt_chronology",
+        ),
+        CheckConstraint(
+            """
+            lease_expires_at IS NULL
+            OR (
+                last_attempt_at IS NOT NULL
+                AND lease_expires_at > last_attempt_at
+            )
+            """,
+            name="ck_outbox_events_lease_chronology",
+        ),
+        CheckConstraint(
+            """
+            processed_at IS NULL
+            OR processed_at >= created_at
+            """,
+            name="ck_outbox_events_processed_at_chronology",
+        ),
+        CheckConstraint(
+            """
+            dead_lettered_at IS NULL
+            OR dead_lettered_at >= created_at
+            """,
+            name="ck_outbox_events_dead_lettered_at_chronology",
+        ),
+
         Index(
             "ix_outbox_events_ready",
             "available_at",

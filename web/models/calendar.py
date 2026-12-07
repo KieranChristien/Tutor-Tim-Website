@@ -54,6 +54,13 @@ class CalendarConnection(db.Model):
             """last_synced_at IS NULL OR last_synced_at >= connected_at""",
             name="ck_calendar_connection_sync_chronology",
         ),
+        CheckConstraint(
+            """
+            last_sync_attempt_at IS NULL
+            OR last_sync_attempt_at >= connected_at
+            """,
+            name="ck_calendar_connection_sync_attempt_chronology",
+        ),
 
         UniqueConstraint(
             "provider",

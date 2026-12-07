@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
 class AuditActorType(StrEnum):
     USER = "user"
+    UNAUTHENTICATED = "unauthenticated"
     SYSTEM = "system"
     PAYMENT_PROVIDER = "payment_provider"
 
@@ -34,6 +35,36 @@ class AuditLog(db.Model):
         CheckConstraint(
             "length(trim(entity_type)) > 0",
             name="ck_audit_logs_entity_type_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(action)) > 0",
+            name="ck_audit_logs_action_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(entity_id)) > 0",
+            name="ck_audit_logs_entity_id_not_empty",
+        ),
+        CheckConstraint(
+            "length(trim(ip_address)) > 0 OR ip_address IS NULL",
+            name="ck_audit_logs_ip_address",
+        ),
+        CheckConstraint(
+            "length(trim(user_agent)) > 0 OR user_agent IS NULL",
+            name="ck_audit_logs_user_agent",
+        ),
+        CheckConstraint(
+            f"""
+            (
+                actor_type = '{AuditActorType.USER.value}'
+                AND actor_user_id IS NOT NULL
+            )
+            OR
+            (
+                actor_type <> '{AuditActorType.USER.value}'
+                AND actor_user_id IS NULL
+            )
+            """,
+            name="ck_audit_logs_actor_identity",
         ),
     )
 

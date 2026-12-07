@@ -1,6 +1,15 @@
 import os
+from datetime import timedelta
 
 from dotenv import load_dotenv
+
+AUTH_TOKEN_TTLS = {
+    "verify_email": timedelta(hours=24),
+    "verify_phone": timedelta(minutes=10),
+    "reset_password": timedelta(minutes=30),
+    "change_email": timedelta(minutes=30),
+    "change_phone": timedelta(minutes=10),
+}
 
 
 # --------------------------------------------------
@@ -126,10 +135,21 @@ def load_config() -> dict[str, object]:
             "RATELIMIT_STORAGE_URI",
             "memory://"
         ),
+        "RATELIMIT_HMAC_KEY": get_required_env("RATELIMIT_HMAC_KEY"),
+        "RATELIMIT_SWALLOW_ERRORS": False,
 
         "SESSION_COOKIE_HTTPONLY": True,
         "SESSION_COOKIE_SECURE": get_env_bool("SESSION_COOKIE_SECURE"),
         "SESSION_COOKIE_SAMESITE": "Lax",
 
+        "REMEMBER_COOKIE_SECURE": True,
+        "REMEMBER_COOKIE_HTTPONLY": True,
+        "REMEMBER_COOKIE_SAMESITE": "Lax",
+
+        "REMEMBER_COOKIE_DURATION": timedelta(days=14),
+        "REMEMBER_COOKIE_REFRESH_EACH_REQUEST": False,
+
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
+
+        **AUTH_TOKEN_TTLS,
     }

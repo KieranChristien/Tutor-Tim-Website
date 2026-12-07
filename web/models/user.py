@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     Integer,
     String,
+    UniqueConstraint,
     func,
     true,
 )
@@ -54,12 +55,36 @@ class User(UserMixin, db.Model):
             name="ck_users_email_or_phone_number",
         ),
         CheckConstraint(
+            "updated_at >= created_at",
+            name="ck_users_updated_at_after_created_at",
+        ),
+
+        CheckConstraint(
             """
-            updated_at >= created_at
-            AND deleted_at >= updated_at
-            AND anonymized_at >= deleted_at
+            deleted_at IS NULL
+            OR deleted_at >= updated_at
             """,
-            name="ck_users_maintain_chronology",
+            name="ck_users_deleted_at_after_updated_at",
+        ),
+
+        CheckConstraint(
+            """
+            anonymized_at IS NULL
+            OR (
+                deleted_at IS NOT NULL
+                AND anonymized_at >= deleted_at
+            )
+            """,
+            name="ck_users_anonymized_at_after_deleted_at",
+        ),
+
+        UniqueConstraint(
+            "email",
+            name="uq_users_email",
+        ),
+        UniqueConstraint(
+            "phone_number",
+            name="uq_users_phone_number",
         ),
     )
 
@@ -76,13 +101,11 @@ class User(UserMixin, db.Model):
     email: Mapped[str | None] = mapped_column(
         String(254),
         nullable=True,
-        unique=True,
     )
 
     phone_number: Mapped[str | None] = mapped_column(
         String(32),
         nullable=True,
-        unique=True,
     )
 
     password_hash: Mapped[str] = mapped_column(
@@ -92,6 +115,8 @@ class User(UserMixin, db.Model):
 
     role: Mapped[UserRole] = mapped_column(
         nullable=False,
+        default=UserRole.STUDENT,
+        server_default=UserRole.STUDENT.value,
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -146,12 +171,12 @@ class User(UserMixin, db.Model):
         nullable=True,
     )
 
-    # Many auth tokens to one student
+    # Many auth tokens to one user
     auth_tokens: Mapped[list["AuthToken"]] = relationship(
         back_populates="user",
     )
 
-    # Many audit actions to one student
+    # Many audit actions to one user
     audit_actions: Mapped[list["AuditLog"]] = relationship(
         foreign_keys="AuditLog.actor_user_id",
         back_populates="actor",

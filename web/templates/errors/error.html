@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Tutor Tim | {{ status_code }} - {{ title }}</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+            href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=Inter:wght@400;500;600&display=swap"
+            rel="stylesheet"
+    >
+
+    <link
+            rel="stylesheet"
+            href="{{ url_for('static', filename='css/styles.css') }}"
+    >
+</head>
+
+<body>
+
+<main id="main" class="section">
+    <div class="wrap wrap-narrow">
+
+        <p class="eyebrow">Error {{ status_code }}</p>
+
+        <h1>{{ title }}</h1>
+
+        <p class="section-sub">
+            {{ message }}
+        </p>
+
+        <div class="pricing-cta">
+            <a class="btn" href="{{ url_for('main.home') }}">
+                Return to Homepage
+            </a>
+        </div>
+
+    </div>
+</main>
+
+</body>
+</html>

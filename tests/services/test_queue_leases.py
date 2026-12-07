@@ -11,6 +11,20 @@ from web.services.payment_webhooks import VerifiedWebhook, persist_verified_webh
 from web.services import queue_leases as leases
 
 
+def _advance_past_lease(monkeypatch, event) -> None:
+    """Advance the queue clock beyond the current lease expiry."""
+
+    assert event.lease_expires_at is not None
+
+    expired_at = event.lease_expires_at + timedelta(seconds=1)
+
+    monkeypatch.setattr(
+        leases,
+        "_now",
+        lambda: expired_at,
+    )
+
+
 def _webhook():
     return persist_verified_webhook(
         VerifiedWebhook(
@@ -44,26 +58,51 @@ def test_claim_does_not_claim_future_available_outbox_event(outbox_factory):
     assert leases.claim_outbox_events(worker_id="worker-a") == []
 
 
-def test_expired_outbox_lease_is_reclaimed_with_new_token(outbox_factory):
+def test_expired_outbox_lease_is_reclaimed_with_new_token(
+        outbox_factory,
+        monkeypatch,
+):
     event = outbox_factory()
-    first = leases.claim_outbox_events(worker_id="worker-a", batch_size=1)[0][1]
-    event.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.session.flush()
-    second_item, second = leases.claim_outbox_events(worker_id="worker-b", batch_size=1)[0]
+
+    first = leases.claim_outbox_events(
+        worker_id="worker-a",
+        batch_size=1,
+    )[0][1]
+
+    _advance_past_lease(monkeypatch, event)
+
+    second_item, second = leases.claim_outbox_events(
+        worker_id="worker-b",
+        batch_size=1,
+    )[0]
+
     assert second_item.id == event.id
     assert second != first
     assert second_item.lease_owner == "worker-b"
     assert second_item.attempts == 2
+
     with pytest.raises(leases.LeaseLostError):
         leases.complete_outbox_event(event.id, first)
 
 
-def test_final_expired_attempt_is_dead_lettered(outbox_factory):
+def test_final_expired_attempt_is_dead_lettered(
+        outbox_factory,
+        monkeypatch,
+):
     event = outbox_factory(max_attempts=1)
-    leases.claim_outbox_events(worker_id="worker-a", batch_size=1)
-    event.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.session.flush()
-    assert leases.claim_outbox_events(worker_id="worker-b", batch_size=1) == []
+
+    leases.claim_outbox_events(
+        worker_id="worker-a",
+        batch_size=1,
+    )
+
+    _advance_past_lease(monkeypatch, event)
+
+    assert leases.claim_outbox_events(
+        worker_id="worker-b",
+        batch_size=1,
+    ) == []
+
     assert event.status == OutboxStatus.DEAD_LETTER
     assert event.dead_lettered_at is not None
     assert event.lease_token is None
@@ -84,11 +123,19 @@ def test_renew_rejects_wrong_token(outbox_factory):
         leases.renew_outbox_lease(event.id, "wrong-token")
 
 
-def test_renew_rejects_expired_lease(outbox_factory):
+def test_renew_rejects_expired_lease(
+        outbox_factory,
+        monkeypatch,
+):
     event = outbox_factory()
-    _, token = leases.claim_outbox_events(worker_id="worker-a", batch_size=1)[0]
-    event.lease_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
-    db.session.flush()
+
+    _, token = leases.claim_outbox_events(
+        worker_id="worker-a",
+        batch_size=1,
+    )[0]
+
+    _advance_past_lease(monkeypatch, event)
+
     with pytest.raises(leases.LeaseLostError):
         leases.renew_outbox_lease(event.id, token)
 
@@ -190,7 +237,7 @@ def test_claim_validates_arguments(outbox_factory):
     with pytest.raises(ValueError):
         leases.claim_outbox_events(worker_id="worker", lease_seconds=4)
     with pytest.raises(ValueError):
-        leases.claim_outbox_events(worker_id=" " )
+        leases.claim_outbox_events(worker_id=" ")
 
 
 def test_worker_id_length_is_limited(outbox_factory):
