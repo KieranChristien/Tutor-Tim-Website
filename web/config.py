@@ -149,6 +149,13 @@ def load_config() -> dict[str, object]:
         "REMEMBER_COOKIE_DURATION": timedelta(days=14),
         "REMEMBER_COOKIE_REFRESH_EACH_REQUEST": False,
 
+        "AUTH_NOTIFICATION_FERNET_KEY": get_required_env(
+            "AUTH_NOTIFICATION_FERNET_KEY"
+        ),
+
+        "MAILJET_API_KEY": get_optional_env("MAILJET_API_KEY"),
+        "MAILJET_SECRET_KEY": get_optional_env("MAILJET_SECRET_KEY"),
+
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
 
         **AUTH_TOKEN_TTLS,

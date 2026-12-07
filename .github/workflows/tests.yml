@@ -35,6 +35,7 @@ jobs:
       FLASK_DEBUG: "false"
       RATELIMIT_STORAGE_URI: memory://
       RATELIMIT_HMAC_KEY: ci-test-only-hmac-key
+      AUTH_NOTIFICATION_FERNET_KEY: ci-test-only-fernet-key
 
     steps:
       - name: Checkout repository
