@@ -322,8 +322,8 @@ def login():
                 actor_user_id=None,
                 actor_type=AuditActorType.UNAUTHENTICATED,
                 action="auth.login.failed",
-                entity_type="user",
-                entity_id=None,
+                entity_type="login_identifier",
+                entity_id=identifier_fingerprint(),
                 metadata_={
                     "identifier_type": identifier_type,
                 },

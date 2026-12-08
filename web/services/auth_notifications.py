@@ -15,6 +15,246 @@ from web.models.auth import AuthTokenPurpose
 from web.services.mailjet_api import send_transactional_email
 
 
+def _render_auth_email(
+        *,
+        eyebrow: str,
+        heading: str,
+        intro: str,
+        button_label: str,
+        action_url: str,
+        note: str,
+        footer_message: str,
+) -> str:
+    """Render a branded, email-client-friendly authentication email."""
+
+    safe_eyebrow = html.escape(eyebrow)
+    safe_heading = html.escape(heading)
+    safe_intro = html.escape(intro)
+    safe_button = html.escape(button_label)
+    safe_url = html.escape(action_url, quote=True)
+    safe_note = html.escape(note)
+    safe_footer = html.escape(footer_message)
+
+    return f"""\
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{safe_heading}</title>
+</head>
+<body style="
+    margin: 0;
+    padding: 0;
+    background-color: #fbf7f0;
+    color: #1e2a26;
+    font-family: 'Inter', Arial, sans-serif;
+">
+    <table role="presentation" width="100%" cellpadding="0"
+           cellspacing="0" border="0" bgcolor="#fbf7f0"
+           style="background-color: #fbf7f0; width: 100%;">
+        <tr>
+            <td align="center" style="padding: 36px 16px 24px;">
+
+                <table role="presentation" width="600"
+                       cellpadding="0" cellspacing="0" border="0"
+                       style="width: 100%; max-width: 600px;">
+
+                    <!-- Brand -->
+                    <tr>
+                        <td align="center" style="padding-bottom: 24px;">
+                            <table role="presentation" cellpadding="0"
+                                   cellspacing="0" border="0">
+                                <tr>
+                                    <td width="42" height="42"
+                                        align="center" valign="middle"
+                                        bgcolor="#2f4a3f"
+                                        style="
+                                            background-color: #2f4a3f;
+                                            border-radius: 50%;
+                                            color: #fbf7f0;
+                                            font-family: Georgia, serif;
+                                            font-size: 15px;
+                                        ">
+                                        <strong>TT</strong>
+                                    </td>
+                                    <td style="padding-left: 12px;">
+                                        <p style="
+                                            margin: 0;
+                                            color: #23382f;
+                                            font-family: Georgia, serif;
+                                            font-size: 19px;
+                                            line-height: 1.2;
+                                        ">Tutor Tim</p>
+                                        <p style="
+                                            margin: 4px 0 0;
+                                            color: #4a5751;
+                                            font-family: Arial, sans-serif;
+                                            font-size: 9px;
+                                            letter-spacing: 0.14em;
+                                            text-transform: uppercase;
+                                        ">Strategic English coaching</p>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Email card -->
+                    <tr>
+                        <td bgcolor="#fffdfa"
+                            style="
+                                background-color: #fffdfa;
+                                border: 1px solid #ddd3c4;
+                                border-radius: 18px;
+                                padding: 36px 32px 30px;
+                            ">
+
+                            <p style="
+                                margin: 0 0 12px;
+                                color: #c4704f;
+                                font-family: Arial, sans-serif;
+                                font-size: 11px;
+                                font-weight: 600;
+                                letter-spacing: 0.16em;
+                                text-transform: uppercase;
+                            ">{safe_eyebrow}</p>
+
+                            <h1 style="
+                                margin: 0 0 18px;
+                                color: #23382f;
+                                font-family: 'Fraunces', Georgia, serif;
+                                font-size: 30px;
+                                font-weight: 500;
+                                line-height: 1.15;
+                                letter-spacing: -0.02em;
+                            ">{safe_heading}</h1>
+
+                            <p style="
+                                margin: 0;
+                                color: #4a5751;
+                                font-family: 'Inter', Arial, sans-serif;
+                                font-size: 15px;
+                                line-height: 1.7;
+                            ">{safe_intro}</p>
+
+                            <!-- Call-to-action button -->
+                            <table role="presentation"
+                                   align="center"
+                                   cellpadding="0"
+                                   cellspacing="0"
+                                   border="0"
+                                   style="margin: 28px auto 24px;">
+                                <tr>
+                                    <td align="center"
+                                        bgcolor="#2f4a3f"
+                                        style="
+                                            background-color: #2f4a3f;
+                                            border: 1px solid #2f4a3f;
+                                            border-radius: 999px;
+                                            mso-padding-alt: 14px 26px;
+                                        ">
+                                        <a href="{safe_url}"
+                                           style="
+                                               display: inline-block;
+                                               padding: 14px 26px;
+                                               border: 1px solid #2f4a3f;
+                                               border-radius: 999px;
+                                               color: #fffdfa;
+                                               font-family: 'Inter', Arial, sans-serif;
+                                               font-size: 15px;
+                                               font-weight: 600;
+                                               line-height: 20px;
+                                               text-align: center;
+                                               text-decoration: none;
+                                           ">{safe_button}</a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <p style="
+                                margin: 0;
+                                color: #4a5751;
+                                font-family: 'Inter', Arial, sans-serif;
+                                font-size: 13px;
+                                line-height: 1.6;
+                                text-align: center;
+                            ">{safe_note}</p>
+
+                            <!-- Fallback link -->
+                            <table role="presentation" width="100%"
+                                   cellpadding="0" cellspacing="0"
+                                   border="0"
+                                   style="
+                                       margin-top: 26px;
+                                       border-top: 1px solid #ddd3c4;
+                                   ">
+                                <tr>
+                                    <td style="padding-top: 18px;">
+                                        <p style="
+                                            margin: 0 0 7px;
+                                            color: #4a5751;
+                                            font-family: Arial, sans-serif;
+                                            font-size: 12px;
+                                            line-height: 1.5;
+                                        ">
+                                            Button not working? Copy and
+                                            paste this link into your browser:
+                                        </p>
+                                        <p style="
+                                            margin: 0;
+                                            font-family: Arial, sans-serif;
+                                            font-size: 12px;
+                                            line-height: 1.5;
+                                            overflow-wrap: anywhere;
+                                            word-break: break-word;
+                                        ">
+                                            <a href="{safe_url}"
+                                               style="
+                                                   color: #2f4a3f;
+                                                   text-decoration: underline;
+                                               ">{safe_url}</a>
+                                        </p>
+                                    </td>
+                                </tr>
+                            </table>
+
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td align="center"
+                            style="padding: 22px 20px 0;">
+                            <p style="
+                                margin: 0 0 7px;
+                                color: #4a5751;
+                                font-family: Arial, sans-serif;
+                                font-size: 12px;
+                                line-height: 1.5;
+                            ">{safe_footer}</p>
+
+                            <p style="
+                                margin: 0;
+                                color: #7d9a83;
+                                font-family: Arial, sans-serif;
+                                font-size: 11px;
+                                line-height: 1.5;
+                            ">
+                                Tutor Tim · Strategic English coaching
+                            </p>
+                        </td>
+                    </tr>
+
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+"""
+
+
 def queue_password_reset_notification(
         *,
         user,
@@ -165,39 +405,21 @@ def handle_auth_email_notification(notification) -> str | None:
             "this email."
         )
 
-        html_part = f"""
-        <!doctype html>
-        <html lang="en">
-        <body>
-            <h1>Reset your password</h1>
-
-            <p>
-                We received a request to reset your
-                Tutor Tim password.
-            </p>
-
-            <p>
-                Select the link below to choose a new password.
-            </p>
-
-            <p>
-                <a href="{html.escape(base_url + endpoint, quote=True)}">
-                    Reset my password
-                </a>
-            </p>
-
-            <p>
-                This link expires in 30 minutes and can only
-                be used once.
-            </p>
-
-            <p>
-                If you did not request this change,
-                you can safely ignore this email.
-            </p>
-        </body>
-        </html>
-        """
+        html_part = _render_auth_email(
+            eyebrow="Account security",
+            heading="Reset your password",
+            intro=(
+                "We received a request to reset your Tutor Tim password. "
+                "Select the button below to choose a new password."
+            ),
+            button_label="Reset my password",
+            action_url=base_url + endpoint,
+            note="This link expires in 30 minutes and can only be used once.",
+            footer_message=(
+                "If you did not request this change, "
+                "you can safely ignore this email."
+            ),
+        )
 
     elif notification.template_key == "auth.verify_email":
 
@@ -214,24 +436,23 @@ def handle_auth_email_notification(notification) -> str | None:
             "If you did not create this account, ignore this email."
         )
 
-        html_part = f"""
-        <!doctype html>
-        <html lang="en">
-        <body>
-            <h1>Verify your email address</h1>
-
-            <p>
-                Please confirm that you control this email address.
-            </p>
-
-            <p>
-                <a href="{html.escape(base_url + endpoint, quote=True)}">
-                    Verify email address
-                </a>
-            </p>
-        </body>
-        </html>
-        """
+        html_part = _render_auth_email(
+            eyebrow="Email verification",
+            heading="Verify your email address",
+            intro=(
+                "Please confirm that you control this email address "
+                "by selecting the button below."
+            ),
+            button_label="Verify email address",
+            action_url=base_url + endpoint,
+            note=(
+                "Verifying your email helps keep your Tutor Tim account secure."
+            ),
+            footer_message=(
+                "If you did not create this account, "
+                "you can safely ignore this email."
+            ),
+        )
 
     else:
         raise ValueError(
