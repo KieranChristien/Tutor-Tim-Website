@@ -8,7 +8,7 @@ from typing import Any, TypeVar
 from flask import current_app
 
 from web import db
-from web.models.notification import Notification
+from web.models.notification import Notification, NotificationChannel
 from web.models.outbox import OutboxEvent
 from web.models.payment import PaymentWebhookEvent
 from web.services.queue_leases import (
@@ -337,6 +337,8 @@ def run_notification_batch(
         worker_id: str,
         batch_size: int = 10,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
+        channel: NotificationChannel | None = None,
+        template_keys: tuple[str, ...] | None = None,
 ) -> dict[str, int]:
     def process(notification: Notification, token: str) -> str | None:
         return handler(notification)
@@ -361,6 +363,8 @@ def run_notification_batch(
             worker_id=worker_id,
             batch_size=1,
             lease_seconds=lease_seconds,
+            channel=channel,
+            template_keys=template_keys,
         ),
         process_one=process,
         renew_one=lambda item_id, token: renew_notification_lease(

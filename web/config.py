@@ -157,5 +157,19 @@ def load_config() -> dict[str, object]:
         "MAILJET_API_KEY": get_optional_env("MAILJET_API_KEY"),
         "MAILJET_SECRET_KEY": get_optional_env("MAILJET_SECRET_KEY"),
 
+        "PUBLIC_BASE_URL": get_optional_env(
+            "PUBLIC_BASE_URL"
+        ),
+
+        "MAIL_FROM_EMAIL": get_optional_env(
+            "MAIL_FROM_EMAIL",
+            "noreply@kieran-christien-dev.com",
+        ),
+
+        "MAIL_FROM_NAME": get_optional_env(
+            "MAIL_FROM_NAME",
+            "Tutor Tim",
+        ),
+
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
     }

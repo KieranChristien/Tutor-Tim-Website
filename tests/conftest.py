@@ -13,7 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 import pytest
-from flask import abort, request
+from flask import abort, request, session
 from flask_login import login_user
 from sqlalchemy.engine import make_url
 
@@ -25,7 +25,6 @@ from web.decorators import (
     self_or_admin_required,
 )
 from web.extensions import db, limiter, login_manager
-from web.models.availability import AvailabilityException, AvailabilityRule
 from web.models.lesson import Lesson, LessonStatus, LessonType
 from web.models.notification import Notification, NotificationChannel
 from web.models.outbox import OutboxEvent
@@ -37,6 +36,7 @@ from web.models.payment import (
     PaymentStatus,
 )
 from web.models.user import User, UserRole
+from web.security.passwords import password_hash_fingerprint
 from web.services.outbox import enqueue_outbox_event
 
 
@@ -86,6 +86,8 @@ def app():
             "FLASK_DEBUG",
             "RATELIMIT_STORAGE_URI",
             "RATELIMIT_HMAC_KEY",
+            "AUTH_NOTIFICATION_FERNET_KEY",
+            "PUBLIC_BASE_URL",
         )
     }
 
@@ -102,6 +104,8 @@ def app():
         os.environ["FLASK_DEBUG"] = "false"
         os.environ["RATELIMIT_STORAGE_URI"] = "memory://"
         os.environ["RATELIMIT_HMAC_KEY"] = "pytest-only-hmac-key"
+        os.environ["AUTH_NOTIFICATION_FERNET_KEY"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        os.environ["PUBLIC_BASE_URL"] = "https://example.test"
 
         # --------------------------------------------------
         # Create application
@@ -252,6 +256,10 @@ def register_error_test_routes(app):
             )
 
             login_user(user, fresh=fresh)
+
+            session["_password_hash_fingerprint"] = (
+                password_hash_fingerprint(user.password_hash)
+            )
 
             return "", 204
 

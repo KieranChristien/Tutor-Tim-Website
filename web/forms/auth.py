@@ -8,6 +8,7 @@ from wtforms.fields.simple import (
     StringField,
     SubmitField
 )
+from wtforms.validators import EqualTo
 
 from web.forms.helpers.common import lower_string, strip_string
 from web.forms.helpers.contact import (
@@ -211,3 +212,60 @@ class VerifyTokenForm(FlaskForm):
 
 class ResendVerificationForm(FlaskForm):
     submit = SubmitField("Resend verification message")
+
+
+class ForgotPasswordForm(FlaskForm):
+    email = EmailField(
+        "Email",
+        validators=email_validators(
+            required=True,
+            required_message="Please enter your email address.",
+        ),
+        render_kw=email_render_kw(
+            required=True,
+            required_message="Please enter your email address.",
+            placeholder="example@gmail.com",
+        ),
+        filters=[
+            lower_string,
+            strip_string,
+        ],
+    )
+
+    submit = SubmitField("Send password reset link")
+
+
+class PasswordResetForm(FlaskForm):
+    password = PasswordField(
+        "New password",
+        validators=password_validators(
+            required=True,
+            required_message="Please enter a new password.",
+        ),
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please enter a new password.",
+        ),
+    )
+
+    confirm_password = PasswordField(
+        "Confirm new password",
+        validators=[
+            *password_validators(
+                required=True,
+                required_message="Please confirm your password.",
+            ),
+            EqualTo(
+                "password",
+                message="Your passwords do not match.",
+            ),
+        ],
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please confirm your password.",
+        ),
+    )
+
+    submit = SubmitField("Reset password")
+
+

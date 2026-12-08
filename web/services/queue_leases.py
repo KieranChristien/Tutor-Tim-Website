@@ -8,7 +8,7 @@ from typing import Any
 from sqlalchemy import and_, or_, select, update
 
 from web import db
-from web.models.notification import Notification, NotificationStatus
+from web.models.notification import Notification, NotificationStatus, NotificationChannel
 from web.models.outbox import OutboxEvent, OutboxStatus
 from web.models.payment import PaymentWebhookEvent, PaymentWebhookStatus
 
@@ -71,6 +71,7 @@ def _claim_rows(
         creation_field: str,
         not_before_field: str | None = None,
         terminal_timestamp_field: str | None,
+        additional_filter: Any | None = None,
 ) -> list[tuple[Any, str]]:
     """
     Claim ready items and reclaim expired leases.
@@ -129,6 +130,13 @@ def _claim_rows(
     statement = (
         select(model)
         .where(or_(ready_pending, expired_processing))
+    )
+
+    if additional_filter is not None:
+        statement = statement.where(additional_filter)
+
+    statement = (
+        statement
         .order_by(creation_column, model.id)
         .limit(batch_size)
         .with_for_update(skip_locked=True)
@@ -210,7 +218,32 @@ def claim_notifications(
         worker_id: str,
         batch_size: int = 10,
         lease_seconds: int = DEFAULT_LEASE_SECONDS,
+        channel: NotificationChannel | None = None,
+        template_keys: tuple[str, ...] | None = None,
 ) -> list[tuple[Notification, str]]:
+    filters = []
+
+    if channel is not None:
+        filters.append(
+            Notification.channel == channel
+        )
+
+    if template_keys is not None:
+
+        # An empty tuple must match nothing, not everything.
+        if not template_keys:
+            return []
+
+        filters.append(
+            Notification.template_key.in_(template_keys)
+        )
+
+    additional_filter = (
+        and_(*filters)
+        if filters
+        else None
+    )
+
     return _claim_rows(
         Notification,
         batch_size=batch_size,
@@ -223,6 +256,7 @@ def claim_notifications(
         not_before_field="scheduled_at",
         creation_field="created_at",
         terminal_timestamp_field=None,
+        additional_filter=additional_filter,
     )
 
 

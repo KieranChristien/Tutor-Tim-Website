@@ -1,25 +1,28 @@
+import hmac
 from datetime import datetime, timezone, timedelta
 from urllib.parse import urlsplit
-from uuid import uuid4
 
 from flask import (
     Blueprint,
     abort,
     current_app,
     flash,
+    g,
     render_template,
     request,
     session,
     url_for,
-    redirect, g,
+    redirect,
 )
 from flask_limiter.util import get_remote_address
 from flask_login import (
     confirm_login,
     current_user,
     login_user,
-    login_required, logout_user,
+    login_required,
+    logout_user,
 )
+from sqlalchemy import update
 
 from web.extensions import (
     db,
@@ -27,18 +30,47 @@ from web.extensions import (
     login_manager,
 )
 from web.models.audit_log import AuditActorType, AuditLog
-from web.forms.auth import LoginForm, ReauthenticationForm, RegisterForm, VerifyTokenForm, ResendVerificationForm
+from web.forms.auth import (
+    ForgotPasswordForm,
+    LoginForm,
+    PasswordResetForm,
+    ReauthenticationForm,
+    RegisterForm,
+    ResendVerificationForm,
+    VerifyTokenForm,
+)
 from web.models.auth import AuthTokenPurpose, AuthToken
 from web.models.user import User
-from web.security.rate_limits import authenticated_user_key, login_pair_key, identifier_fingerprint, \
-    pending_verification_key
-from web.services.auth import (
-    authenticate_user,
-    verify_user_password, register_user, InvalidCredentialsError, UserLoginError, UserRegistrationError,
-    UserAlreadyRegisteredError, is_identifier_verified,
+from web.security.passwords import (
+    hash_password,
+    password_hash_fingerprint,
 )
-from web.services.auth_notifications import queue_verification_notification
-from web.services.auth_tokens import issue_auth_token, InvalidAuthTokenError, consume_auth_token, inspect_auth_token
+from web.security.rate_limits import (
+    authenticated_user_key,
+    identifier_fingerprint,
+    login_pair_key,
+    pending_verification_key,
+)
+from web.services.auth import (
+    InvalidCredentialsError,
+    UserAlreadyRegisteredError,
+    UserLoginError,
+    UserRegistrationError,
+    authenticate_user,
+    is_identifier_verified,
+    register_user,
+    verify_user_password,
+)
+from web.services.auth_notifications import (
+    queue_password_reset_notification,
+    queue_verification_notification,
+)
+from web.services.auth_tokens import (
+    InvalidAuthTokenError,
+    consume_auth_token,
+    inspect_auth_token,
+    issue_auth_token,
+)
 from web.services.database import commit_session
 
 auth = Blueprint('auth', __name__)
@@ -95,6 +127,23 @@ def load_user(user_id: str) -> User | None:
     )
 
     if not has_verified_identifier:
+        return None
+
+    stored_fingerprint = session.get(
+        "_password_hash_fingerprint"
+    )
+
+    expected_fingerprint = password_hash_fingerprint(
+        user.password_hash
+    )
+
+    if (
+            not isinstance(stored_fingerprint, str)
+            or not hmac.compare_digest(
+        stored_fingerprint,
+        expected_fingerprint,
+    )
+    ):
         return None
 
     return user
@@ -333,20 +382,15 @@ def login():
         user.last_login_at = datetime.now(timezone.utc)
 
         audit_log = AuditLog(
-            actor_user_id=None,
-            actor_type=AuditActorType.UNAUTHENTICATED,
-
-            action="auth.login.failed",
-
-            entity_type="authentication_attempt",
-            entity_id=uuid4().hex,
-
+            actor_user_id=user.id,
+            actor_type=AuditActorType.USER,
+            action="auth.login.succeeded",
+            entity_type="user",
+            entity_id=str(user.id),
             metadata_={
                 "identifier_type": identifier_type,
                 "identifier_fingerprint": identifier_fingerprint(),
-                "reason": "invalid_credentials",
             },
-
             ip_address=request.remote_addr,
             user_agent=request.user_agent.string[:500] or None,
         )
@@ -364,6 +408,10 @@ def login():
 
         # Establish a fresh authenticated session.
         login_user(user, fresh=True)
+
+        session["_password_hash_fingerprint"] = (
+            password_hash_fingerprint(user.password_hash)
+        )
 
         current_app.logger.info(
             "User login successful. user_id=%s identifier_type=%s",
@@ -896,33 +944,330 @@ def verification_pending():
     )
 
 
-# TODO: Implement password resetting
+def _is_valid_password_reset_token(
+        token: AuthToken | None,
+        user: User | None,
+) -> bool:
+    """
+    Confirm that a password-reset token still refers
+    to an eligible account and its currently verified email.
+    """
 
-@auth.route('/forgot-password', methods=["GET", "POST"])
+    return bool(
+        token is not None
+        and user is not None
+        and token.destination is not None
+        and token.destination == user.email
+        and user.email_verified_at is not None
+        and user.is_active
+        and user.deleted_at is None
+        and user.anonymized_at is None
+    )
+
+
+@auth.route("/forgot-password", methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
     key_func=get_remote_address,
     methods=["POST"],
+    override_defaults=False,
 )
 @limiter.limit(
     "3 per hour",
     key_func=login_pair_key,
     methods=["POST"],
+    override_defaults=False,
 )
 def forgot_password():
-    return ""
+    """
+    Request a password-reset email.
+
+    The response must not disclose whether an account exists.
+    """
+
+    form = ForgotPasswordForm()
+
+    if form.validate_on_submit():
+
+        email = form.email.data
+
+        user = db.session.scalar(
+            db.select(User).where(
+                User.email == email,
+            )
+        )
+
+        eligible = (
+                user is not None
+                and user.email_verified_at is not None
+                and user.is_active
+                and user.deleted_at is None
+                and user.anonymized_at is None
+        )
+
+        if eligible and user is not None:
+
+            now = datetime.now(timezone.utc)
+
+            # Prevent repeated requests from continuously
+            # invalidating a previously issued reset link.
+            recent_token = db.session.scalar(
+                db.select(AuthToken.id)
+                .where(
+                    AuthToken.user_id == user.id,
+                    AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
+                    AuthToken.created_at >= (
+                            now - timedelta(minutes=2)
+                    ),
+                    AuthToken.used_at.is_(None),
+                    AuthToken.revoked_at.is_(None),
+                    AuthToken.expires_at > now,
+                )
+                .limit(1)
+            )
+
+            if recent_token is None:
+
+                raw_token = issue_auth_token(
+                    user=user,
+                    purpose=AuthTokenPurpose.RESET_PASSWORD,
+                    destination=user.email,
+                    expires_in=current_app.config[
+                        "AUTH_TOKEN_TTLS"
+                    ][AuthTokenPurpose.RESET_PASSWORD.value],
+                )
+
+                queue_password_reset_notification(
+                    user=user,
+                    destination=user.email,
+                    raw_token=raw_token,
+                )
+
+                db.session.add(
+                    AuditLog(
+                        actor_user_id=None,
+                        actor_type=AuditActorType.UNAUTHENTICATED,
+                        action="auth.password_reset.requested",
+                        entity_type="user",
+                        entity_id=str(user.id),
+                        metadata_={
+                            "identifier_type": "email",
+                            "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
+                        },
+                        ip_address=request.remote_addr,
+                        user_agent=(
+                                request.user_agent.string[:500] or None
+                        ),
+                    )
+                )
+
+                if not commit_session(
+                        error_message=None,
+                        debug_message=(
+                                "Failed to queue password-reset notification."
+                        ),
+                ):
+                    abort(500)
+
+        # Always return the same response.
+        return render_template(
+            "auth/reset_request_sent.html"
+        )
+
+    return render_template(
+        "auth/forgot_password.html",
+        form=form,
+    )
 
 
-@auth.route('/password-reset', methods=["GET", "POST"])
+@auth.route(
+    "/password-reset/<token>",
+    methods=["GET", "POST"],
+)
 @limiter.limit(
-    "5 per hour; 15 per day",
+    "10 per minute",
     key_func=get_remote_address,
     methods=["POST"],
+    override_defaults=False,
 )
-@limiter.limit(
-    "3 per hour",
-    key_func=login_pair_key,
-    methods=["POST"],
-)
-def password_reset():
-    return ""
+def password_reset(token: str):
+    """
+    Reset a user's password using a single-use token.
+
+    GET inspects the token without consuming it.
+    POST consumes it and updates the password atomically.
+    """
+
+    form = PasswordResetForm()
+
+    # --------------------------------------------------
+    # Inspect the token.
+    # --------------------------------------------------
+
+    inspected_token = inspect_auth_token(
+        raw_token=token,
+        purpose=AuthTokenPurpose.RESET_PASSWORD,
+    )
+
+    inspected_user = (
+        inspected_token.user
+        if inspected_token is not None
+        else None
+    )
+
+    if not _is_valid_password_reset_token(
+            inspected_token,
+            inspected_user,
+    ):
+        response = current_app.make_response(
+            render_template(
+                "auth/status.html",
+                title="Invalid password reset link",
+                message=(
+                    "This password reset link is invalid, "
+                    "expired or has already been used. "
+                    "Please request a new password reset link."
+                ),
+            )
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
+
+    # --------------------------------------------------
+    # Display the reset form.
+    # --------------------------------------------------
+
+    if request.method == "GET":
+        response = current_app.make_response(
+            render_template(
+                "auth/reset_password.html",
+                form=form,
+                token=token,
+            )
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
+
+    # --------------------------------------------------
+    # Validate the submitted password.
+    # --------------------------------------------------
+
+    if not form.validate_on_submit():
+        return render_template(
+            "auth/reset_password.html",
+            form=form,
+            token=token,
+        )
+
+    # --------------------------------------------------
+    # Consume the token and change the password.
+    # --------------------------------------------------
+
+    try:
+
+        consumed_token, user = consume_auth_token(
+            raw_token=token,
+            purpose=AuthTokenPurpose.RESET_PASSWORD,
+        )
+
+        # Recheck all conditions while the token and user
+        # rows are locked by consume_auth_token().
+        if not _is_valid_password_reset_token(
+                consumed_token,
+                user,
+        ):
+            raise InvalidAuthTokenError
+
+        now = datetime.now(timezone.utc)
+
+        user.password_hash = hash_password(
+            form.password.data
+        )
+
+        # Ensure the consumed token is flushed before
+        # revoking the remaining outstanding tokens.
+        db.session.flush()
+
+        # Invalidate all outstanding authentication tokens
+        # belonging to this user. This includes any old
+        # password-reset or contact-change tokens.
+        db.session.execute(
+            update(AuthToken)
+            .where(
+                AuthToken.user_id == user.id,
+                AuthToken.used_at.is_(None),
+                AuthToken.revoked_at.is_(None),
+            )
+            .values(
+                revoked_at=now,
+            )
+        )
+
+        db.session.add(
+            AuditLog(
+                actor_user_id=None,
+                actor_type=AuditActorType.UNAUTHENTICATED,
+                action="auth.password_reset.succeeded",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata_={
+                    "method": "email_token",
+                },
+                ip_address=request.remote_addr,
+                user_agent=(
+                        request.user_agent.string[:500] or None
+                ),
+            )
+        )
+
+        if not commit_session(
+                error_message=None,
+                debug_message=(
+                        "Failed to commit password reset."
+                ),
+        ):
+            abort(500)
+
+    except InvalidAuthTokenError:
+
+        db.session.rollback()
+
+        return render_template(
+            "auth/status.html",
+            title="Password reset failed",
+            message=(
+                "This password reset link is no longer valid. "
+                "Please request another one."
+            ),
+        )
+
+    # --------------------------------------------------
+    # Invalidate the browser's existing authentication.
+    # Other devices will fail the password fingerprint
+    # check in load_user().
+    # --------------------------------------------------
+
+    session.clear()
+
+    flash(
+        "Your password has been changed successfully. "
+        "Please log in using your new password.",
+        "success",
+    )
+
+    response = current_app.make_response(
+        redirect(
+            url_for("auth.login"),
+            code=303,
+        )
+    )
+
+    response.headers["Cache-Control"] = "no-store"
+
+    return response

@@ -1,5 +1,8 @@
+import hashlib
+import hmac
 import secrets
 
+from flask import current_app
 from werkzeug.security import (
     check_password_hash,
     generate_password_hash,
@@ -23,8 +26,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password_hash(
-    password_hash: str | None,
-    password: str,
+        password_hash: str | None,
+        password: str,
 ) -> bool:
     """
     Verify a password.
@@ -45,3 +48,21 @@ def verify_password_hash(
         password_hash,
         password,
     )
+
+
+def password_hash_fingerprint(password_hash: str) -> str:
+    """
+    Generate a session fingerprint tied to the user's
+    current password hash.
+
+    Changing the password automatically invalidates
+    every existing session.
+    """
+
+    secret = current_app.config["SECRET_KEY"].encode("utf-8")
+
+    return hmac.new(
+        secret,
+        password_hash.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
