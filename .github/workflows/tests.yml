@@ -78,4 +78,5 @@ jobs:
         run: |
           python -m pytest -q \
             --cov=web \
-            --cov-report=term-missing
+            --cov-report=term-missing \
+            --cov-fail-under=80
