@@ -139,7 +139,10 @@ def load_config() -> dict[str, object]:
         "RATELIMIT_SWALLOW_ERRORS": False,
 
         "SESSION_COOKIE_HTTPONLY": True,
-        "SESSION_COOKIE_SECURE": get_env_bool("SESSION_COOKIE_SECURE"),
+        "SESSION_COOKIE_SECURE": get_env_bool(
+            "SESSION_COOKIE_SECURE",
+            True,
+        ),
         "SESSION_COOKIE_SAMESITE": "Lax",
 
         "REMEMBER_COOKIE_SECURE": True,
