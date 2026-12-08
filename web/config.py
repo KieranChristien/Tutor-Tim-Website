@@ -174,5 +174,10 @@ def load_config() -> dict[str, object]:
             "Tutor Tim",
         ),
 
+        "PHONE_VERIFICATION_ENABLED": get_env_bool(
+            "PHONE_VERIFICATION_ENABLED",
+            False,
+        ),
+
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
     }

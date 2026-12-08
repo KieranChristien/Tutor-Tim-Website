@@ -358,6 +358,25 @@ def login():
                 email=email,
                 phone_number=phone_number,
         ):
+            if (
+                    phone_number
+                    and not current_app.config.get(
+                "PHONE_VERIFICATION_ENABLED",
+                False,
+            )
+            ):
+                flash(
+                    "This phone number has not been verified. "
+                    "Phone verification is temporarily unavailable. "
+                    "Please sign in using an email-verified account.",
+                    "warning",
+                )
+
+                return render_template(
+                    "auth/login.html",
+                    form=form,
+                )
+
             session.clear()
 
             session["pending_verification_user_id"] = user.id
@@ -689,6 +708,16 @@ def verify_email():
     methods=["POST"],
 )
 def verify_phone():
+    if not current_app.config.get("PHONE_VERIFICATION_ENABLED", False):
+        return render_template(
+            "auth/status.html",
+            title="Phone verification unavailable",
+            message=(
+                "Phone verification is temporarily unavailable. "
+                "Please register using an email address."
+            ),
+        )
+
     raw_token = request.values.get("token", "")
 
     form = VerifyTokenForm()
@@ -834,6 +863,23 @@ def verification_pending():
     except ValueError:
         session.clear()
         return redirect(url_for("auth.login"), 303)
+
+    if (
+            purpose == AuthTokenPurpose.VERIFY_PHONE
+            and not current_app.config.get("PHONE_VERIFICATION_ENABLED", False)
+    ):
+        session.clear()
+
+        flash(
+            "Phone verification is temporarily unavailable. "
+            "Please use an email-verified account.",
+            "warning",
+        )
+
+        return redirect(
+            url_for("auth.login"),
+            code=303,
+        )
 
     if purpose == AuthTokenPurpose.VERIFY_EMAIL:
         destination = user.email

@@ -3,15 +3,38 @@
 {% block title %}Create an account | Tutor Tim{% endblock %}
 {% block eyebrow %}Get started{% endblock %}
 {% block heading %}Create your account{% endblock %}
-{% block intro %}Create an account to manage your lessons and learning plan. You must provide either an email address or a phone number; you cannot provide both.{% endblock %}
+{% block intro %}
+{% if config.get("PHONE_VERIFICATION_ENABLED", false) %}
+Create an account to manage your lessons and learning plan.
+You must provide either an email address or a phone number.
+{% else %}
+Create an account to manage your lessons and learning plan.
+Please use an email address to register and verify your account.
+{% endif %}
+{% endblock %}
 {% block content %}
 <form class="auth-form" method="post" action="{{ url_for('auth.register') }}">
     {{ form.hidden_tag() }}
     {{ render_form_errors(form) }}
     {{ render_field(form.name) }}
-    {{ render_field(form.email, help_text="Optional. Provide this or a phone number, not both.") }}
-    {{ render_field(form.phone_number, help_text="Optional. Use international format, e.g. +27123456789. Provide this or an email address, not both.") }}
-    {{ render_field(form.password, help_text="Use a unique password that you do not use on other websites.") }}
+
+    {{ render_field(
+    form.email,
+    help_text="Required. You will receive an email to verify your account."
+    ) }}
+
+    {% if config.get("PHONE_VERIFICATION_ENABLED", false) %}
+    {{ render_field(
+    form.phone_number,
+    help_text="Use international format, e.g. +27123456789."
+    ) }}
+    {% endif %}
+
+    {{ render_field(
+    form.password,
+    help_text="Use a unique password that you do not use on other websites."
+    ) }}
+
     {{ render_field(form.timezone) }}
     {{ form.submit(class_="btn auth-submit") }}
 </form>

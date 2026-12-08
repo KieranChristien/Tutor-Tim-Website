@@ -1,5 +1,6 @@
 from typing import Mapping, Sequence, Any
 
+from flask import current_app
 from flask_wtf import FlaskForm
 from wtforms import SelectField
 from wtforms.fields.simple import (
@@ -98,19 +99,37 @@ class RegisterForm(FlaskForm):
 
     submit = SubmitField("Submit")
 
-    def validate(self, extra_validators: Mapping[str, Sequence[Any]] | None = None) -> bool:
+    def validate(
+            self,
+            extra_validators: Mapping[str, Sequence[Any]] | None = None,
+    ) -> bool:
         valid = super().validate(extra_validators)
 
         has_email = bool(self.email.data)
         has_phone_number = bool(self.phone_number.data)
 
+        phone_verification_enabled = current_app.config.get(
+            "PHONE_VERIFICATION_ENABLED",
+            False,
+        )
+
         if not has_email and not has_phone_number:
-            message = "Please enter your email or phone number."
+            message = (
+                "Please enter your email address."
+                if not phone_verification_enabled
+                else "Please enter your email or phone number."
+            )
 
         elif has_email and has_phone_number:
             message = (
                 "Please enter either an email address "
                 "or a phone number, not both."
+            )
+
+        elif has_phone_number and not phone_verification_enabled:
+            message = (
+                "Phone-only registration is temporarily unavailable. "
+                "Please register using your email address."
             )
 
         else:
@@ -267,5 +286,3 @@ class PasswordResetForm(FlaskForm):
     )
 
     submit = SubmitField("Reset password")
-
-
