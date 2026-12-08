@@ -2,7 +2,7 @@ from flask import Flask
 from flask_bootstrap import Bootstrap5
 
 from web.config import load_config
-from web.extensions import db, limiter, login_manager, migrate
+from web.extensions import csrf, db, limiter, login_manager, migrate
 
 
 # --------------------------------------------------
@@ -27,6 +27,7 @@ def create_app() -> Flask:
     db.init_app(app)
     migrate.init_app(app, db)
     limiter.init_app(app)
+    csrf.init_app(app)
     login_manager.init_app(app)
 
     # Flask-Login configuration

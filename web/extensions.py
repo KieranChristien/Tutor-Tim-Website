@@ -5,6 +5,7 @@ from flask_limiter.util import get_remote_address
 from flask_login import LoginManager
 from flask_migrate import Migrate
 from flask_sqlalchemy import SQLAlchemy
+from flask_wtf import CSRFProtect
 from sqlalchemy import CheckConstraint, Enum, event
 from sqlalchemy.orm import DeclarativeBase
 
@@ -74,7 +75,10 @@ Base.registry.type_annotation_map = {
 }
 
 db = SQLAlchemy(model_class=Base)
+
 migrate = Migrate(compare_server_default=True)
+
+csrf = CSRFProtect()
 
 limiter = Limiter(
     key_func=get_remote_address,
