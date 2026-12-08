@@ -122,6 +122,18 @@ def load_config() -> dict[str, object]:
 
     load_dotenv()
 
+    phone_verification_enabled = get_env_bool(
+        "PHONE_VERIFICATION_ENABLED",
+        False,
+    )
+
+    if phone_verification_enabled:
+        raise RuntimeError(
+            "PHONE_VERIFICATION_ENABLED cannot be enabled until an SMS "
+            "provider and background delivery worker are implemented "
+            "and configured."
+        )
+
     return {
         "SECRET_KEY": get_required_env("FLASK_KEY"),
 
@@ -174,10 +186,7 @@ def load_config() -> dict[str, object]:
             "Tutor Tim",
         ),
 
-        "PHONE_VERIFICATION_ENABLED": get_env_bool(
-            "PHONE_VERIFICATION_ENABLED",
-            False,
-        ),
+        "PHONE_VERIFICATION_ENABLED": phone_verification_enabled,
 
         "MAX_CONTENT_LENGTH": 106 * 1024 * 1024,
     }
