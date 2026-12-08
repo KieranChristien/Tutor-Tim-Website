@@ -570,20 +570,22 @@ def logout():
 
     db.session.add(audit_log)
 
-    commit_session(
-        error_message=None,
-        debug_message="Failed to commit successful logout audit event.",
-    )
+    if not commit_session(
+            error_message=None,
+            debug_message="Failed to commit successful logout audit event.",
+    ):
+        abort(500)
 
     user_id = current_user.id
 
     logout_user()
+
     current_app.logger.info(
         "User logged out. user_id=%s",
         user_id,
     )
 
-    return redirect(url_for('main.home'), 303)
+    return redirect(url_for("main.home"), 303)
 
 
 @auth.route("/verify-email", methods=["GET", "POST"])
