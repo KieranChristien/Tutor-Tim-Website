@@ -16,7 +16,7 @@ from web.services.payment_processing import (
 
 
 def test_confirm_success_grants_credits_and_activates_package(
-    student_package_factory, payment_factory, user_factory, package_factory
+        student_package_factory, payment_factory, user_factory, package_factory
 ):
     student = user_factory()
     catalog_package = package_factory()
@@ -58,7 +58,7 @@ def test_duplicate_success_is_idempotent(paid_purchase_factory):
     assert db.session.scalar(select(func.count()).select_from(OutboxEvent)) == 2
 
 
-def test_success_rejects_different_existing_provider_reference(paid_purchase_factory):
+def test_confirm_payment_rejects_conflicting_provider_reference(paid_purchase_factory):
     _, _, _, payment = paid_purchase_factory()
     with pytest.raises(PaymentProcessingError, match="different provider reference"):
         confirm_payment_success(
@@ -68,14 +68,14 @@ def test_success_rejects_different_existing_provider_reference(paid_purchase_fac
         )
 
 
-def test_success_rejects_missing_payment():
+def test_confirm_payment_rejects_missing_payment():
     with pytest.raises(PaymentProcessingError, match="could not be found"):
         confirm_payment_success(
             payment_id=999999, provider_reference="provider-1", idempotency_key="key"
         )
 
 
-def test_success_rejects_blank_provider_reference(payment_factory, student_package_factory):
+def test_confirm_payment_rejects_blank_provider_reference(payment_factory, student_package_factory):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
     with pytest.raises(ValueError, match="provider payment reference"):
@@ -85,7 +85,7 @@ def test_success_rejects_blank_provider_reference(payment_factory, student_packa
 
 
 def test_failure_records_reason_without_granting_credits(
-    student_package_factory, payment_factory
+        student_package_factory, payment_factory
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
@@ -141,7 +141,7 @@ def test_successful_payment_cannot_be_cancelled(paid_purchase_factory):
 
 
 def test_payment_failure_does_not_change_status_after_cancellation(
-    payment_factory, student_package_factory
+        payment_factory, student_package_factory
 ):
     payment = payment_factory(student_package=student_package_factory())
     record_payment_cancellation(payment_id=payment.id)
@@ -150,7 +150,7 @@ def test_payment_failure_does_not_change_status_after_cancellation(
 
 
 def test_success_rejects_payment_amount_different_from_package(
-    student_package_factory, payment_factory
+        student_package_factory, payment_factory
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
@@ -166,7 +166,7 @@ def test_success_rejects_payment_amount_different_from_package(
 
 
 def test_success_rejects_payment_currency_different_from_package(
-    student_package_factory, payment_factory
+        student_package_factory, payment_factory
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)

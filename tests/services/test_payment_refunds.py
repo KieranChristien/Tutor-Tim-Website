@@ -164,7 +164,7 @@ def test_finalized_refund_is_idempotent(paid_purchase_factory):
 
 
 def test_full_refund_cannot_finalize_while_a_booked_lesson_is_unresolved(
-    paid_purchase_factory, lesson_factory
+        paid_purchase_factory, lesson_factory
 ):
     student, _, student_package, payment = paid_purchase_factory()
     lesson_type = db.session.get(LessonType, student_package.lesson_type_id)

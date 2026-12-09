@@ -162,7 +162,7 @@ def test_webhook_worker_retries_handler_failure(monkeypatch):
 
 
 def test_notification_worker_retries_provider_failure(
-    notification_factory, monkeypatch
+        notification_factory, monkeypatch
 ):
     notification = notification_factory()
     monkeypatch.setattr(
@@ -183,7 +183,7 @@ def test_notification_worker_retries_provider_failure(
 
 
 def test_notification_worker_marks_final_attempt_failed(
-    notification_factory, monkeypatch
+        notification_factory, monkeypatch
 ):
     notification = notification_factory(max_attempts=1)
     monkeypatch.setattr(

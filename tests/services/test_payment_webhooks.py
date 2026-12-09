@@ -12,7 +12,14 @@ from web.services.payment_webhooks import (
 )
 
 
-def make_verified(*, provider=PaymentProvider.PAYFAST, event_id="evt-1", event_type="payment.success", raw_body=b'{"id":"evt-1"}', payload=None):
+def make_verified(
+        *,
+        provider=PaymentProvider.PAYFAST,
+        event_id="evt-1",
+        event_type="payment.success",
+        raw_body=b'{"id":"evt-1"}',
+        payload=None
+):
     return VerifiedWebhook(
         provider=provider,
         provider_event_id=event_id,

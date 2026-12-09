@@ -21,7 +21,7 @@ from web.services.free_package import (
 
 
 def test_free_claim_grants_credits_and_creates_outbox_event(
-    user_factory, package_factory
+        user_factory, package_factory
 ):
     student = user_factory()
     package = package_factory(price=Decimal("0.00"), lesson_count=4)

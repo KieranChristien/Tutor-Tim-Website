@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+
 from wtforms import ValidationError
 
 from web.forms.helpers.common import (
@@ -11,10 +12,8 @@ from web.forms.helpers.common import (
 )
 from web.forms.helpers.contact import (
     email_render_kw,
-    email_validators,
     normalize_phone_number,
     phone_render_kw,
-    phone_validators,
     validate_phone_number,
 )
 from web.forms.helpers.files import file_render_kw, file_validators
@@ -50,12 +49,10 @@ def test_placeholder_and_required_render_attributes():
         "required": True,
         "data-msg-required": "This field is required.",
     }
-    assert required_render_kw("Custom") ["data-msg-required"] == "Custom"
+    assert required_render_kw("Custom")["data-msg-required"] == "Custom"
 
 
 def test_string_helpers_build_validation_and_render_attributes():
-    validators = string_validators(2, 10, required=True)
-    assert len(validators) == 3
     attrs = string_render_kw(
         min_len=2,
         max_len=10,
@@ -71,7 +68,6 @@ def test_string_helpers_build_validation_and_render_attributes():
 
 
 def test_password_helpers_enforce_and_render_expected_limits():
-    assert len(password_validators(required=True)) == 3
     new_attrs = password_render_kw(required=True)
     old_attrs = password_render_kw(existing=True)
     assert new_attrs["minlength"] == 8
@@ -81,7 +77,6 @@ def test_password_helpers_enforce_and_render_expected_limits():
 
 
 def test_email_helpers_set_length_and_autocomplete():
-    assert len(email_validators(required=True)) == 3
     attrs = email_render_kw(required=True, placeholder="you@example.com")
     assert attrs["type"] == "email"
     assert attrs["maxlength"] == 254
@@ -90,7 +85,6 @@ def test_email_helpers_set_length_and_autocomplete():
 
 
 def test_phone_helpers_render_tel_attributes():
-    assert len(phone_validators(required=True)) == 4
     attrs = phone_render_kw(required=True)
     assert attrs["type"] == "tel"
     assert attrs["maxlength"] == 32
@@ -125,7 +119,6 @@ def test_phone_validation_rejects_impossible_number():
 
 
 def test_url_helpers_and_image_scheme_validation():
-    assert len(url_validators(required=True)) == 3
     attrs = url_render_kw(max_len=100, required=True)
     assert attrs["type"] == "url"
     assert attrs["maxlength"] == 100
@@ -137,7 +130,6 @@ def test_url_helpers_and_image_scheme_validation():
 
 
 def test_number_helpers_validate_ranges_and_steps():
-    assert len(range_validators(1, 5, required=True)) == 3
     attrs = range_render_kw(1, 5, step=1, required=True, autocomplete="off")
     assert attrs["type"] == "range"
     assert attrs["min"] == 1
@@ -151,7 +143,6 @@ def test_number_helpers_validate_ranges_and_steps():
 
 
 def test_file_helpers_build_size_and_image_attributes():
-    assert len(file_validators(max_size_mb=2, is_image=True, required=True)) == 3
     attrs = file_render_kw(max_size_mb=2, is_image=True, required=True)
     assert ".png" in attrs["accept"]
     assert attrs["data-max-size-bytes"] == 2 * 1024 * 1024

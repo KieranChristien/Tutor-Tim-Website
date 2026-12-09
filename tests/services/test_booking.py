@@ -1,8 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-import pytest
-
 from web.models.lesson import LessonStatus
 from web.services.booking import get_constraint_name, has_booking_conflict, save_booking
 
