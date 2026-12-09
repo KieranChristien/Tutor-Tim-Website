@@ -254,6 +254,53 @@ class ForgotPasswordForm(FlaskForm):
     submit = SubmitField("Send password reset link")
 
 
+class ChangePasswordForm(FlaskForm):
+    current_password = PasswordField(
+        "Current password",
+        validators=password_validators(
+            required=True,
+            required_message="Please enter your current password.",
+        ),
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please enter your current password.",
+            existing=True,
+        ),
+    )
+
+    new_password = PasswordField(
+        "New password",
+        validators=password_validators(
+            required=True,
+            required_message="Please enter a new password.",
+        ),
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please enter a new password.",
+        ),
+    )
+
+    confirm_password = PasswordField(
+        "Confirm new password",
+        validators=[
+            *password_validators(
+                required=True,
+                required_message="Please confirm your new password.",
+            ),
+            EqualTo(
+                "new_password",
+                message="Your passwords do not match.",
+            ),
+        ],
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please confirm your new password.",
+        ),
+    )
+
+    submit = SubmitField("Change password")
+
+
 class PasswordResetForm(FlaskForm):
     password = PasswordField(
         "New password",
@@ -286,3 +333,24 @@ class PasswordResetForm(FlaskForm):
     )
 
     submit = SubmitField("Reset password")
+
+
+class ChangeEmailForm(FlaskForm):
+    email = EmailField(
+        "New email address",
+        validators=email_validators(
+            required=True,
+            required_message="Please enter your new email address.",
+        ),
+        render_kw=email_render_kw(
+            required=True,
+            required_message="Please enter your new email address.",
+            placeholder="example@gmail.com",
+        ),
+        filters=[
+            lower_string,
+            strip_string,
+        ],
+    )
+
+    submit = SubmitField("Send verification link")

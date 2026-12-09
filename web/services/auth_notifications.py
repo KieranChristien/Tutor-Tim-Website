@@ -347,6 +347,44 @@ def queue_verification_notification(
     return notification
 
 
+def queue_email_change_notification(
+        *,
+        user,
+        destination: str,
+        raw_token: str,
+) -> Notification:
+    """Queue an encrypted email-change confirmation."""
+
+    key = current_app.config[
+        "AUTH_NOTIFICATION_FERNET_KEY"
+    ]
+
+    encrypted_token = Fernet(
+        key.encode("ascii")
+    ).encrypt(
+        raw_token.encode("ascii")
+    ).decode("ascii")
+
+    notification = Notification(
+        user_id=user.id,
+        channel=NotificationChannel.EMAIL,
+        recipient=destination,
+        template_key="auth.change_email",
+        payload={
+            "purpose": AuthTokenPurpose.CHANGE_EMAIL.value,
+            "encrypted_token": encrypted_token,
+        },
+        idempotency_key=(
+            f"auth-change-email-{uuid.uuid4().hex}"
+        ),
+    )
+
+    db.session.add(notification)
+    db.session.flush()
+
+    return notification
+
+
 def handle_auth_email_notification(notification) -> str | None:
     """
     Deliver supported authentication emails.
@@ -453,6 +491,50 @@ def handle_auth_email_notification(notification) -> str | None:
                 "you can safely ignore this email."
             ),
         )
+
+
+    elif notification.template_key == "auth.change_email":
+
+        endpoint = (
+                "/confirm-email-change?"
+                + urlencode({"token": raw_token})
+        )
+
+        subject = "Confirm your new Tutor Tim email address"
+
+        text_part = (
+            "We received a request to change your Tutor Tim "
+            "email address.\n\n"
+            "Confirm your new email address using this link:\n\n"
+            f"{base_url}{endpoint}\n\n"
+            "This link expires in 30 minutes and can only "
+            "be used once.\n\n"
+            "Your existing email address will remain on "
+            "your account until the new address is verified.\n\n"
+            "If you did not request this change, ignore "
+            "this email."
+        )
+
+        html_part = _render_auth_email(
+            eyebrow="Account details",
+            heading="Confirm your new email address",
+            intro=(
+                "You requested to change the email address "
+                "associated with your Tutor Tim account."
+            ),
+            button_label="Confirm email address",
+            action_url=base_url + endpoint,
+            note=(
+                "This link expires in 30 minutes and "
+                "can only be used once."
+            ),
+            footer_message=(
+                "If you did not request this change, "
+                "you can safely ignore this email. "
+                "Your existing address has not been changed."
+            ),
+        )
+
 
     else:
         raise ValueError(

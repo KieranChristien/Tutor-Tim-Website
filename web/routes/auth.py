@@ -20,7 +20,7 @@ from flask_login import (
     current_user,
     login_user,
     login_required,
-    logout_user,
+    logout_user, fresh_login_required,
 )
 from sqlalchemy import update
 
@@ -37,7 +37,7 @@ from web.forms.auth import (
     ReauthenticationForm,
     RegisterForm,
     ResendVerificationForm,
-    VerifyTokenForm,
+    VerifyTokenForm, ChangeEmailForm, ChangePasswordForm,
 )
 from web.models.auth import AuthTokenPurpose, AuthToken
 from web.models.user import User
@@ -63,7 +63,7 @@ from web.services.auth import (
 )
 from web.services.auth_notifications import (
     queue_password_reset_notification,
-    queue_verification_notification,
+    queue_verification_notification, queue_email_change_notification,
 )
 from web.services.auth_tokens import (
     InvalidAuthTokenError,
@@ -91,6 +91,24 @@ def _is_safe_url(target: str | None) -> bool:
     parsed = urlsplit(target)
 
     return not parsed.scheme and not parsed.netloc
+
+
+def _is_valid_email_change_token(
+        token: AuthToken | None,
+        user: User | None,
+) -> bool:
+    """Check that an email-change token refers to an eligible account."""
+
+    return bool(
+        token is not None
+        and user is not None
+        and token.purpose == AuthTokenPurpose.CHANGE_EMAIL
+        and token.destination
+        and token.destination != user.email
+        and user.is_active
+        and user.deleted_at is None
+        and user.anonymized_at is None
+    )
 
 
 @login_manager.user_loader
@@ -551,6 +569,160 @@ def reauthenticate():
         "auth/reauthenticate.html",
         form=form,
         next_url=next_url,
+    )
+
+
+@auth.route("/change-password", methods=["GET", "POST"])
+@fresh_login_required
+@limiter.limit(
+    "10 per hour",
+    key_func=get_remote_address,
+    methods=["POST"],
+    override_defaults=False,
+)
+@limiter.limit(
+    "5 per 15 minutes; 20 per day",
+    key_func=authenticated_user_key,
+    methods=["POST"],
+    deduct_when=lambda response: bool(
+        getattr(g, "password_change_failed", False)
+    ),
+    override_defaults=False,
+)
+def change_password():
+    """Allow an authenticated user to change their password."""
+
+    g.password_change_failed = False
+
+    form = ChangePasswordForm()
+
+    if form.validate_on_submit():
+
+        user = current_user._get_current_object()
+
+        # Verify the existing password.
+        if not verify_user_password(
+                user,
+                form.current_password.data,
+        ):
+            g.password_change_failed = True
+
+            current_app.logger.warning(
+                "Password change failed. user_id=%s",
+                user.id,
+            )
+
+            form.current_password.errors.append(
+                "Your current password is incorrect."
+            )
+
+            db.session.add(
+                AuditLog(
+                    actor_user_id=user.id,
+                    actor_type=AuditActorType.USER,
+                    action="auth.password_change.failed",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata_={
+                        "reason": "incorrect_current_password",
+                    },
+                    ip_address=request.remote_addr,
+                    user_agent=(
+                            request.user_agent.string[:500] or None
+                    ),
+                )
+            )
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message=(
+                            "Failed to commit unsuccessful password-change audit."
+                    ),
+            ):
+                abort(500)
+
+        else:
+            now = datetime.now(timezone.utc)
+
+            # Generate the new password hash.
+            user.password_hash = hash_password(
+                form.new_password.data
+            )
+
+            # Generate the fingerprint for this session.
+            # Existing sessions on other devices will no longer match.
+            new_fingerprint = password_hash_fingerprint(
+                user.password_hash
+            )
+
+            # Invalidate all outstanding authentication tokens.
+            # This includes password-reset and contact-change tokens.
+            db.session.execute(
+                update(AuthToken)
+                .where(
+                    AuthToken.user_id == user.id,
+                    AuthToken.used_at.is_(None),
+                    AuthToken.revoked_at.is_(None),
+                )
+                .values(
+                    revoked_at=now,
+                )
+            )
+
+            # Record the successful password change.
+            db.session.add(
+                AuditLog(
+                    actor_user_id=user.id,
+                    actor_type=AuditActorType.USER,
+                    action="auth.password_change.succeeded",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata_={
+                        "method": "authenticated_user",
+                    },
+                    ip_address=request.remote_addr,
+                    user_agent=(
+                            request.user_agent.string[:500] or None
+                    ),
+                )
+            )
+
+            # Save everything in one transaction.
+            if not commit_session(
+                    success_message=(
+                            "Your password has been changed successfully."
+                    ),
+                    error_message=(
+                            "Unable to change your password. "
+                            "Please try again."
+                    ),
+                    debug_message=(
+                            "Failed to commit password change."
+                    ),
+            ):
+                return render_template(
+                    "auth/change_password.html",
+                    form=form,
+                )
+
+            # Keep this authenticated session alive.
+            # All other sessions retain the old fingerprint
+            # and will be invalidated by load_user().
+            session["_password_hash_fingerprint"] = new_fingerprint
+
+            current_app.logger.info(
+                "Password changed successfully. user_id=%s",
+                user.id,
+            )
+
+            return redirect(
+                url_for("auth.change_password"),
+                code=303,
+            )
+
+    return render_template(
+        "auth/change_password.html",
+        form=form,
     )
 
 
@@ -1321,3 +1493,313 @@ def password_reset(token: str):
     response.headers["Cache-Control"] = "no-store"
 
     return response
+
+
+@auth.route("/change-email", methods=["GET", "POST"])
+@fresh_login_required
+@limiter.limit(
+    "5 per hour",
+    key_func=get_remote_address,
+    methods=["POST"],
+    override_defaults=False,
+)
+@limiter.limit(
+    "3 per hour",
+    key_func=authenticated_user_key,
+    methods=["POST"],
+    override_defaults=False,
+)
+def change_email():
+    """Request an email address change."""
+
+    form = ChangeEmailForm()
+
+    if form.validate_on_submit():
+        new_email = form.email.data
+
+        # There is no reason to verify the existing address again.
+        if new_email == current_user.email:
+            form.email.errors.append(
+                "This is already your current email address."
+            )
+
+        else:
+            # Check whether another account owns this address.
+            existing_user = db.session.scalar(
+                db.select(User.id).where(
+                    User.email == new_email,
+                    User.id != current_user.id,
+                )
+            )
+
+            if existing_user is not None:
+                form.email.errors.append(
+                    "This email address cannot be used."
+                )
+
+            else:
+                purpose = AuthTokenPurpose.CHANGE_EMAIL
+
+                raw_token = issue_auth_token(
+                    user=current_user,
+                    purpose=purpose,
+                    destination=new_email,
+                    expires_in=current_app.config[
+                        "AUTH_TOKEN_TTLS"
+                    ][purpose.value],
+                )
+
+                queue_email_change_notification(
+                    user=current_user,
+                    destination=new_email,
+                    raw_token=raw_token,
+                )
+
+                db.session.add(
+                    AuditLog(
+                        actor_user_id=current_user.id,
+                        actor_type=AuditActorType.USER,
+                        action="auth.email_change.requested",
+                        entity_type="user",
+                        entity_id=str(current_user.id),
+                        metadata_={
+                            "method": "email_token",
+                        },
+                        ip_address=request.remote_addr,
+                        user_agent=(
+                                request.user_agent.string[:500] or None
+                        ),
+                    )
+                )
+
+                if not commit_session(
+                        success_message=(
+                                "A verification link has been sent "
+                                "to your new email address."
+                        ),
+                        error_message=(
+                                "Unable to request the email change. "
+                                "Please try again."
+                        ),
+                        integrity_error_message=(
+                                "This email address cannot be used."
+                        ),
+                        debug_message=(
+                                "Failed to commit email-change request."
+                        ),
+                ):
+                    return render_template(
+                        "auth/change_email.html",
+                        form=form,
+                    )
+
+                return redirect(
+                    url_for("auth.change_email"),
+                    code=303,
+                )
+
+    return render_template(
+        "auth/change_email.html",
+        form=form,
+    )
+
+
+@auth.route(
+    "/confirm-email-change",
+    methods=["GET", "POST"],
+)
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+    methods=["POST"],
+)
+def confirm_email_change():
+    """
+    Confirm ownership of a new email address.
+
+    GET inspects the token without consuming it.
+    POST consumes the token and applies the change.
+    """
+
+    raw_token = request.values.get("token", "")
+    form = VerifyTokenForm()
+
+    inspected_token = inspect_auth_token(
+        raw_token=raw_token,
+        purpose=AuthTokenPurpose.CHANGE_EMAIL,
+    )
+
+    inspected_user = (
+        inspected_token.user
+        if inspected_token is not None
+        else None
+    )
+
+    if not _is_valid_email_change_token(
+            inspected_token,
+            inspected_user,
+    ):
+        return render_template(
+            "auth/status.html",
+            title="Invalid email change link",
+            message=(
+                "This email-change link is invalid, expired "
+                "or has already been used. Please request "
+                "another email change."
+            ),
+        ), 400
+
+    # Do not consume tokens on GET. Email security scanners
+    # and link previews may automatically visit URLs.
+    if request.method == "GET":
+        response = current_app.make_response(
+            render_template(
+                "auth/confirm_email_change.html",
+                form=form,
+                token=raw_token,
+            )
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
+
+    if not form.validate_on_submit():
+        return render_template(
+            "auth/confirm_email_change.html",
+            form=form,
+            token=raw_token,
+        )
+
+    try:
+        token, user = consume_auth_token(
+            raw_token=raw_token,
+            purpose=AuthTokenPurpose.CHANGE_EMAIL,
+        )
+
+        if not _is_valid_email_change_token(token, user):
+            raise InvalidAuthTokenError
+
+        new_email = token.destination
+
+        # Recheck uniqueness while processing the token.
+        # The database constraint remains authoritative.
+        existing_user = db.session.scalar(
+            db.select(User.id).where(
+                User.email == new_email,
+                User.id != user.id,
+            )
+        )
+
+        if existing_user is not None:
+            raise InvalidAuthTokenError
+
+        now = datetime.now(timezone.utc)
+
+        old_email = user.email
+
+        user.email = new_email
+        user.email_verified_at = now
+
+        # An old verification link must not be able to
+        # interfere with the newly verified address.
+        db.session.execute(
+            update(AuthToken)
+            .where(
+                AuthToken.user_id == user.id,
+                AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
+                AuthToken.used_at.is_(None),
+                AuthToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+
+        db.session.add(
+            AuditLog(
+                actor_user_id=user.id,
+                actor_type=AuditActorType.USER,
+                action="auth.email_change.succeeded",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata_={
+                    "method": "email_token",
+                },
+                ip_address=request.remote_addr,
+                user_agent=(
+                        request.user_agent.string[:500] or None
+                ),
+            )
+        )
+
+        if not commit_session(
+                error_message=None,
+                integrity_error_message=None,
+                debug_message=(
+                        "Failed to commit email address change."
+                ),
+        ):
+            return render_template(
+                "auth/status.html",
+                title="Email change unsuccessful",
+                message=(
+                    "Your email address could not be changed. "
+                    "Please request another email change."
+                ),
+            ), 409
+
+    except InvalidAuthTokenError:
+        db.session.rollback()
+
+        return render_template(
+            "auth/status.html",
+            title="Email change unsuccessful",
+            message=(
+                "This email-change link is no longer valid. "
+                "Please request another one."
+            ),
+        ), 400
+
+    current_app.logger.info(
+        "Email address changed successfully. user_id=%s",
+        user.id,
+    )
+
+    flash(
+        "Your email address has been changed successfully.",
+        "success",
+    )
+
+    return redirect(
+        url_for("auth.login"),
+        code=303,
+    )
+
+
+@auth.route("/change-phone", methods=["GET", "POST"])
+@fresh_login_required
+def change_phone():
+    """Display the phone-change availability status."""
+
+    if not current_app.config.get(
+            "PHONE_VERIFICATION_ENABLED",
+            False,
+    ):
+        return render_template(
+            "auth/status.html",
+            title="Phone number changes unavailable",
+            message=(
+                "Phone number changes are temporarily unavailable. "
+                "SMS verification has not yet been configured."
+            ),
+        ), 503
+
+    # Do not accept or persist phone changes until an actual
+    # SMS provider and delivery worker are implemented.
+    return render_template(
+        "auth/status.html",
+        title="Phone number changes unavailable",
+        message=(
+            "Phone number changes are not yet available."
+        ),
+    ), 503

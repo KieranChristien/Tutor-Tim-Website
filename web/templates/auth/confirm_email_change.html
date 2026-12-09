@@ -1,0 +1,45 @@
+{% extends "auth/_base.html" %}
+
+{% block title %}Confirm email change | Tutor Tim{% endblock %}
+
+{% block eyebrow %}Account details{% endblock %}
+
+{% block heading %}Confirm your new email{% endblock %}
+
+{% block intro %}
+You requested to change the email address associated with
+your Tutor Tim account.
+
+Confirm only if you initiated this request. Your existing
+email address will remain unchanged until confirmation.
+{% endblock %}
+
+{% block content %}
+
+<form
+        class="auth-form"
+        method="post"
+        action="{{ url_for(
+        'auth.confirm_email_change',
+        token=token
+    ) }}"
+>
+    {{ form.hidden_tag() }}
+
+    <p class="auth-help">
+        This confirmation link is single-use and expires
+        automatically.
+    </p>
+
+    <button class="btn auth-submit" type="submit">
+        Confirm email address
+    </button>
+</form>
+
+<div class="auth-links">
+    <a href="{{ url_for('auth.login') }}">
+        Return to login
+    </a>
+</div>
+
+{% endblock %}

@@ -21,6 +21,7 @@ from web.services.queue_workers import run_notification_batch
 logger = logging.getLogger("tutor_tim.email_notifications")
 
 AUTH_EMAIL_TEMPLATE_KEYS = (
+    "auth.change_email",
     "auth.verify_email",
     "auth.password_reset",
 )
