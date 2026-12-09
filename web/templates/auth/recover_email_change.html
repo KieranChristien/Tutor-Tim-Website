@@ -1,0 +1,53 @@
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_form_errors %}
+
+{% block title %}Recover Account | Tutor Tim{% endblock %}
+
+{% block eyebrow %}Account security{% endblock %}
+
+{% block heading %}Recover your email address{% endblock %}
+
+{% block intro %}
+If you did not request the email change, you can restore
+your original address and secure your account.
+{% endblock %}
+
+{% block content %}
+
+<div class="auth-note">
+    <strong>Important:</strong>
+
+    Recovering your account will:
+
+    <ul>
+        <li>Cancel outstanding email-change requests.</li>
+        <li>Restore your original email address.</li>
+        <li>Invalidate existing login sessions.</li>
+        <li>Require you to reset your password.</li>
+    </ul>
+</div>
+
+<form
+        class="auth-form"
+        method="post"
+        action="{{ url_for('auth.recover_email_change') }}"
+>
+    {{ form.hidden_tag() }}
+
+    <input
+            type="hidden"
+            name="token"
+            value="{{ token }}"
+    >
+
+    {{ render_form_errors(form) }}
+
+    <div class="auth-actions">
+        {{ form.submit(
+        class_="btn auth-submit",
+        value="Recover my account"
+        ) }}
+    </div>
+</form>
+
+{% endblock %}

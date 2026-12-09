@@ -8,6 +8,7 @@
 <form class="auth-form" method="post" action="{{ url_for('auth.change_email') }}">
     {{ form.hidden_tag() }}
     {{ render_form_errors(form) }}
+    {{ render_field(form.current_password) }}
     {{ render_field(form.email) }}
     {{ form.submit(class_="btn auth-submit") }}
 </form>

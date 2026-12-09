@@ -28,6 +28,7 @@ class AuthTokenPurpose(StrEnum):
     RESET_PASSWORD = "reset_password"
     CHANGE_EMAIL = "change_email"
     CHANGE_PHONE = "change_phone"
+    REVERT_EMAIL_CHANGE = "revert_email_change"
 
 
 class AuthToken(db.Model):

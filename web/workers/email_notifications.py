@@ -22,6 +22,7 @@ logger = logging.getLogger("tutor_tim.email_notifications")
 
 AUTH_EMAIL_TEMPLATE_KEYS = (
     "auth.change_email",
+    "auth.email_change_recovery",
     "auth.verify_email",
     "auth.password_reset",
 )

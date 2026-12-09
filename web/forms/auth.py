@@ -336,6 +336,19 @@ class PasswordResetForm(FlaskForm):
 
 
 class ChangeEmailForm(FlaskForm):
+    current_password = PasswordField(
+        "Current password",
+        validators=password_validators(
+            required=True,
+            required_message="Please enter your current password.",
+        ),
+        render_kw=password_render_kw(
+            required=True,
+            required_message="Please enter your current password.",
+            existing=True,
+        ),
+    )
+
     email = EmailField(
         "New email address",
         validators=email_validators(
@@ -353,4 +366,4 @@ class ChangeEmailForm(FlaskForm):
         ],
     )
 
-    submit = SubmitField("Send verification link")
+    submit = SubmitField("Request email change")

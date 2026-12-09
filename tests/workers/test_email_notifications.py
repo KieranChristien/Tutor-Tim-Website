@@ -210,6 +210,7 @@ def test_worker_processes_authentication_email_batches(
         "channel": NotificationChannel.EMAIL,
         "template_keys": (
             "auth.change_email",
+            "auth.email_change_recovery",
             "auth.verify_email",
             "auth.password_reset",
         ),

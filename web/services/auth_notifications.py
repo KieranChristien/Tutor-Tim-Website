@@ -385,6 +385,46 @@ def queue_email_change_notification(
     return notification
 
 
+def queue_email_recovery_notification(
+        *,
+        user,
+        destination: str,
+        raw_token: str,
+        proposed_email: str,
+) -> Notification:
+    """Queue an encrypted email-change recovery notification."""
+
+    key = current_app.config[
+        "AUTH_NOTIFICATION_FERNET_KEY"
+    ]
+
+    encrypted_token = Fernet(
+        key.encode("ascii")
+    ).encrypt(
+        raw_token.encode("ascii")
+    ).decode("ascii")
+
+    notification = Notification(
+        user_id=user.id,
+        channel=NotificationChannel.EMAIL,
+        recipient=destination,
+        template_key="auth.email_change_recovery",
+        payload={
+            "purpose": AuthTokenPurpose.REVERT_EMAIL_CHANGE.value,
+            "encrypted_token": encrypted_token,
+            "proposed_email": proposed_email,
+        },
+        idempotency_key=(
+            f"auth-email-recovery-{uuid.uuid4().hex}"
+        ),
+    )
+
+    db.session.add(notification)
+    db.session.flush()
+
+    return notification
+
+
 def handle_auth_email_notification(notification) -> str | None:
     """
     Deliver supported authentication emails.
@@ -535,6 +575,49 @@ def handle_auth_email_notification(notification) -> str | None:
             ),
         )
 
+    elif notification.template_key == "auth.email_change_recovery":
+
+        endpoint = (
+                "/recover-email-change?"
+                + urlencode({"token": raw_token})
+        )
+
+        proposed_email = payload.get("proposed_email", "")
+
+        subject = "Important: Email address change requested"
+
+        text_part = (
+            "A request was made to change your Tutor Tim "
+            "account email address.\n\n"
+            f"Proposed new address: {proposed_email}\n\n"
+            "If you made this request, no action is necessary.\n\n"
+            "If you did not make this request, use the recovery "
+            "link below to cancel or reverse the change:\n\n"
+            f"{base_url}{endpoint}\n\n"
+            "This recovery link expires in 24 hours.\n\n"
+            "If the change has already been completed, using "
+            "the link will restore your previous email address "
+            "and require a password reset."
+        )
+
+        html_part = _render_auth_email(
+            eyebrow="Account security alert",
+            heading="An email change was requested",
+            intro=(
+                "Someone requested a change to your Tutor Tim "
+                "account email address."
+            ),
+            button_label="Cancel or reverse this change",
+            action_url=base_url + endpoint,
+            note=(
+                f"Proposed address: {proposed_email}. "
+                "If you did not request this change, act immediately."
+            ),
+            footer_message=(
+                "Your original email address remains your "
+                "recovery contact. This link expires in 24 hours."
+            ),
+        )
 
     else:
         raise ValueError(

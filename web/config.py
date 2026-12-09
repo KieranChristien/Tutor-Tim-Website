@@ -9,6 +9,7 @@ AUTH_TOKEN_TTLS = {
     "reset_password": timedelta(minutes=30),
     "change_email": timedelta(minutes=30),
     "change_phone": timedelta(minutes=10),
+    "revert_email_change": timedelta(hours=24),
 }
 
 

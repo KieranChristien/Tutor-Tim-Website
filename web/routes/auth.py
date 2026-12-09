@@ -63,7 +63,7 @@ from web.services.auth import (
 )
 from web.services.auth_notifications import (
     queue_password_reset_notification,
-    queue_verification_notification, queue_email_change_notification,
+    queue_verification_notification, queue_email_change_notification, queue_email_recovery_notification,
 )
 from web.services.auth_tokens import (
     InvalidAuthTokenError,
@@ -105,6 +105,27 @@ def _is_valid_email_change_token(
         and token.purpose == AuthTokenPurpose.CHANGE_EMAIL
         and token.destination
         and token.destination != user.email
+        and user.is_active
+        and user.deleted_at is None
+        and user.anonymized_at is None
+    )
+
+
+def _is_valid_password_reset_token(
+        token: AuthToken | None,
+        user: User | None,
+) -> bool:
+    """
+    Confirm that a password-reset token still refers
+    to an eligible account and its currently verified email.
+    """
+
+    return bool(
+        token is not None
+        and user is not None
+        and token.destination is not None
+        and token.destination == user.email
+        and user.email_verified_at is not None
         and user.is_active
         and user.deleted_at is None
         and user.anonymized_at is None
@@ -162,6 +183,9 @@ def load_user(user_id: str) -> User | None:
         expected_fingerprint,
     )
     ):
+        return None
+
+    if user.password_reset_required_at is not None:
         return None
 
     return user
@@ -412,6 +436,42 @@ def login():
 
             return redirect(
                 url_for("auth.verification_pending"),
+                code=303,
+            )
+
+        if bool(user.password_reset_required_at is not None):
+            # Revoke existing reset tokens before issuing another.
+            raw_token = issue_auth_token(
+                user=user,
+                purpose=AuthTokenPurpose.RESET_PASSWORD,
+                destination=user.email,
+                expires_in=current_app.config[
+                    "AUTH_TOKEN_TTLS"
+                ]["reset_password"],
+            )
+
+            queue_password_reset_notification(
+                user=user,
+                destination=user.email,
+                raw_token=raw_token,
+            )
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message="Failed to issue mandatory password reset.",
+            ):
+                abort(500)
+
+            session.clear()
+
+            flash(
+                "Your account requires a password reset before you "
+                "can sign in. Check your email for a reset link.",
+                "warning",
+            )
+
+            return redirect(
+                url_for("auth.login"),
                 code=303,
             )
 
@@ -1166,27 +1226,6 @@ def verification_pending():
     )
 
 
-def _is_valid_password_reset_token(
-        token: AuthToken | None,
-        user: User | None,
-) -> bool:
-    """
-    Confirm that a password-reset token still refers
-    to an eligible account and its currently verified email.
-    """
-
-    return bool(
-        token is not None
-        and user is not None
-        and token.destination is not None
-        and token.destination == user.email
-        and user.email_verified_at is not None
-        and user.is_active
-        and user.deleted_at is None
-        and user.anonymized_at is None
-    )
-
-
 @auth.route("/forgot-password", methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
@@ -1412,6 +1451,9 @@ def password_reset(token: str):
             form.password.data
         )
 
+        # A successful password reset clears the mandatory reset flag.
+        user.password_reset_required_at = None
+
         # Ensure the consumed token is flushed before
         # revoking the remaining outstanding tokens.
         db.session.flush()
@@ -1504,17 +1546,60 @@ def password_reset(token: str):
     override_defaults=False,
 )
 @limiter.limit(
-    "3 per hour",
+    "5 per 15 minutes; 20 per day",
     key_func=authenticated_user_key,
     methods=["POST"],
+    deduct_when=lambda response: bool(
+        getattr(g, "email_change_failed", False)
+    ),
     override_defaults=False,
 )
 def change_email():
     """Request an email address change."""
 
+    g.email_change_failed = False
+
     form = ChangeEmailForm()
 
     if form.validate_on_submit():
+        user = current_user._get_current_object()
+
+        if not verify_user_password(
+                user,
+                form.current_password.data,
+        ):
+            g.email_change_failed = True
+
+            form.current_password.errors.append(
+                "Your current password is incorrect."
+            )
+
+            db.session.add(
+                AuditLog(
+                    actor_user_id=user.id,
+                    actor_type=AuditActorType.USER,
+                    action="auth.email_change.failed",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata_={
+                        "reason": "incorrect_current_password",
+                    },
+                    ip_address=request.remote_addr,
+                    user_agent=request.user_agent.string[:500] or None,
+                )
+            )
+
+            if not commit_session(
+                    error_message=None,
+                    debug_message="Failed to record email-change failure.",
+            ):
+                abort(500)
+
+            return render_template(
+                "auth/change_email.html",
+                form=form,
+            )
+
         new_email = form.email.data
 
         # There is no reason to verify the existing address again.
@@ -1538,55 +1623,70 @@ def change_email():
                 )
 
             else:
-                purpose = AuthTokenPurpose.CHANGE_EMAIL
+                old_email = user.email
 
-                raw_token = issue_auth_token(
-                    user=current_user,
-                    purpose=purpose,
+                # Issue the new-address confirmation token.
+                confirmation_token = issue_auth_token(
+                    user=user,
+                    purpose=AuthTokenPurpose.CHANGE_EMAIL,
                     destination=new_email,
-                    expires_in=current_app.config[
-                        "AUTH_TOKEN_TTLS"
-                    ][purpose.value],
+                    expires_in=current_app.config["AUTH_TOKEN_TTLS"]["change_email"],
                 )
 
+                # Issue a separate recovery token for the original address.
+                recovery_token = issue_auth_token(
+                    user=user,
+                    purpose=AuthTokenPurpose.REVERT_EMAIL_CHANGE,
+                    destination=old_email,
+                    expires_in=current_app.config["AUTH_TOKEN_TTLS"]["revert_email_change"],
+                )
+
+                # Send confirmation to the new address.
                 queue_email_change_notification(
-                    user=current_user,
+                    user=user,
                     destination=new_email,
-                    raw_token=raw_token,
+                    raw_token=confirmation_token,
+                )
+
+                # Send security notification to the original address.
+                queue_email_recovery_notification(
+                    user=user,
+                    destination=old_email,
+                    raw_token=recovery_token,
+                    proposed_email=new_email,
                 )
 
                 db.session.add(
                     AuditLog(
-                        actor_user_id=current_user.id,
+                        actor_user_id=user.id,
                         actor_type=AuditActorType.USER,
                         action="auth.email_change.requested",
                         entity_type="user",
-                        entity_id=str(current_user.id),
+                        entity_id=str(user.id),
+                        old_values={
+                            "email": old_email,
+                        },
+                        new_values={
+                            "email": new_email,
+                        },
                         metadata_={
-                            "method": "email_token",
+                            "method": "confirmed_email_change",
+                            "recovery_notification_sent": True,
                         },
                         ip_address=request.remote_addr,
-                        user_agent=(
-                                request.user_agent.string[:500] or None
-                        ),
+                        user_agent=request.user_agent.string[:500] or None,
                     )
                 )
 
                 if not commit_session(
                         success_message=(
-                                "A verification link has been sent "
-                                "to your new email address."
+                                "Confirmation has been sent to your new email address. "
+                                "A security notification has also been sent to your "
+                                "current email address."
                         ),
-                        error_message=(
-                                "Unable to request the email change. "
-                                "Please try again."
-                        ),
-                        integrity_error_message=(
-                                "This email address cannot be used."
-                        ),
-                        debug_message=(
-                                "Failed to commit email-change request."
-                        ),
+                        error_message="Unable to request the email change.",
+                        integrity_error_message="This email address cannot be used.",
+                        debug_message="Failed to commit email-change request.",
                 ):
                     return render_template(
                         "auth/change_email.html",
@@ -1768,6 +1868,166 @@ def confirm_email_change():
     flash(
         "Your email address has been changed successfully.",
         "success",
+    )
+
+    return redirect(
+        url_for("auth.login"),
+        code=303,
+    )
+
+
+@auth.route(
+    "/recover-email-change",
+    methods=["GET", "POST"],
+)
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+    methods=["POST"],
+)
+def recover_email_change():
+    raw_token = request.values.get("token", "")
+    form = VerifyTokenForm()
+
+    inspected = inspect_auth_token(
+        raw_token=raw_token,
+        purpose=AuthTokenPurpose.REVERT_EMAIL_CHANGE,
+    )
+
+    if inspected is None:
+        abort(400)
+
+    if request.method == "GET":
+        response = current_app.make_response(
+            render_template(
+                "auth/recover_email_change.html",
+                form=form,
+                token=raw_token,
+            )
+        )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
+
+    if not form.validate_on_submit():
+        return render_template(
+            "auth/recover_email_change.html",
+            form=form,
+            token=raw_token,
+        )
+
+    try:
+        token, user = consume_auth_token(
+            raw_token=raw_token,
+            purpose=AuthTokenPurpose.REVERT_EMAIL_CHANGE,
+        )
+
+        if (
+                token.destination is None
+                or user.email == token.destination
+                and bool(user.email_verified_at is None)
+                or not user.is_active
+                or bool(user.deleted_at is not None)
+                or bool(user.anonymized_at is not None)
+        ):
+            raise InvalidAuthTokenError
+
+        now = datetime.now(timezone.utc)
+        original_email = token.destination
+        current_email = user.email
+
+        # Check that the original address has not been
+        # assigned to another account.
+        existing_user = db.session.scalar(
+            db.select(User.id).where(
+                User.email == original_email,
+                User.id != user.id,
+            )
+        )
+
+        if existing_user is not None:
+            raise InvalidAuthTokenError
+
+        # Restore the original address.
+        user.email = original_email
+        user.email_verified_at = now
+
+        # Invalidate outstanding contact-change tokens.
+        db.session.execute(
+            update(AuthToken)
+            .where(
+                AuthToken.user_id == user.id,
+                AuthToken.purpose.in_([
+                    AuthTokenPurpose.CHANGE_EMAIL,
+                    AuthTokenPurpose.VERIFY_EMAIL,
+                    AuthTokenPurpose.REVERT_EMAIL_CHANGE,
+                ]),
+                AuthToken.used_at.is_(None),
+                AuthToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+
+        # Immediately require a password reset.
+        user.password_reset_required_at = now
+
+        # Record the recovery event.
+        db.session.add(
+            AuditLog(
+                actor_user_id=None,
+                actor_type=AuditActorType.SYSTEM,
+                action="auth.email_change.recovered",
+                entity_type="user",
+                entity_id=str(user.id),
+                old_values={
+                    "email": current_email,
+                },
+                new_values={
+                    "email": original_email,
+                },
+                metadata_={
+                    "password_reset_required": True,
+                },
+                ip_address=request.remote_addr,
+                user_agent=request.user_agent.string[:500] or None,
+            )
+        )
+
+        # Issue a password-reset token.
+        reset_token = issue_auth_token(
+            user=user,
+            purpose=AuthTokenPurpose.RESET_PASSWORD,
+            destination=original_email,
+            expires_in=current_app.config[
+                "AUTH_TOKEN_TTLS"
+            ]["reset_password"],
+        )
+
+        queue_password_reset_notification(
+            user=user,
+            destination=original_email,
+            raw_token=reset_token,
+        )
+
+        if not commit_session(
+                error_message=None,
+                debug_message="Failed to commit account recovery.",
+        ):
+            abort(500)
+
+    except InvalidAuthTokenError:
+        db.session.rollback()
+        abort(400)
+
+    # Remove the currently authenticated session, if any.
+    session.clear()
+
+    flash(
+        "Your original email address has been restored. "
+        "You must reset your password before signing in.",
+        "warning",
     )
 
     return redirect(

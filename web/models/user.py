@@ -58,7 +58,6 @@ class User(UserMixin, db.Model):
             "updated_at >= created_at",
             name="ck_users_updated_at_after_created_at",
         ),
-
         CheckConstraint(
             """
             deleted_at IS NULL
@@ -66,7 +65,6 @@ class User(UserMixin, db.Model):
             """,
             name="ck_users_deleted_at_after_updated_at",
         ),
-
         CheckConstraint(
             """
             anonymized_at IS NULL
@@ -76,6 +74,10 @@ class User(UserMixin, db.Model):
             )
             """,
             name="ck_users_anonymized_at_after_deleted_at",
+        ),
+        CheckConstraint(
+            """password_reset_required_at IS NULL OR password_reset_required_at >= created_at""",
+            name="ck_users_password_reset_required_at_after_created_at",
         ),
 
         UniqueConstraint(
@@ -159,6 +161,11 @@ class User(UserMixin, db.Model):
         default=func.now(),
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    password_reset_required_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     anonymized_at: Mapped[datetime | None] = mapped_column(
