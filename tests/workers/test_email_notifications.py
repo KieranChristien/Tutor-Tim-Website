@@ -209,6 +209,7 @@ def test_worker_processes_authentication_email_batches(
         "batch_size": worker.BATCH_SIZE,
         "channel": NotificationChannel.EMAIL,
         "template_keys": (
+            "auth.change_email",
             "auth.verify_email",
             "auth.password_reset",
         ),
