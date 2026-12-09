@@ -580,6 +580,8 @@ def logout():
 
     logout_user()
 
+    session.clear()
+
     current_app.logger.info(
         "User logged out. user_id=%s",
         user_id,

@@ -1,6 +1,12 @@
 import pytest
 
-from web.config import get_env_bool, get_env_group, get_optional_env, get_required_env
+from web.config import (
+    get_env_bool,
+    get_env_group,
+    get_optional_env,
+    get_required_env,
+    load_config,
+)
 
 
 def test_get_required_env_returns_trimmed_value(monkeypatch):
@@ -72,3 +78,85 @@ def test_get_env_bool_rejects_invalid_value(monkeypatch):
     monkeypatch.setenv("TEST_BOOL", "sometimes")
     with pytest.raises(RuntimeError, match="must be a boolean"):
         get_env_bool("TEST_BOOL")
+
+
+def _set_required_application_environment(monkeypatch):
+    """
+    Configure the minimum environment required by load_config().
+
+    Disable dotenv loading so a developer's local .env file cannot
+    unexpectedly affect configuration tests.
+    """
+
+    monkeypatch.setattr(
+        "web.config.load_dotenv",
+        lambda: None,
+    )
+
+    monkeypatch.setenv(
+        "FLASK_KEY",
+        "test-secret-key",
+    )
+
+    monkeypatch.setenv(
+        "DATABASE_URI",
+        "postgresql+psycopg://postgres:postgres@localhost/tutor_tim_test",
+    )
+
+    monkeypatch.setenv(
+        "RATELIMIT_HMAC_KEY",
+        "test-rate-limit-key",
+    )
+
+    monkeypatch.setenv(
+        "AUTH_NOTIFICATION_FERNET_KEY",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+    )
+
+    monkeypatch.setenv(
+        "FLASK_DEBUG",
+        "false",
+    )
+
+
+def test_load_config_keeps_unfinished_phone_verification_disabled(
+        monkeypatch,
+):
+    _set_required_application_environment(monkeypatch)
+
+    monkeypatch.delenv(
+        "PHONE_VERIFICATION_ENABLED",
+        raising=False,
+    )
+
+    monkeypatch.delenv(
+        "SESSION_COOKIE_SECURE",
+        raising=False,
+    )
+
+    config = load_config()
+
+    assert config["PHONE_VERIFICATION_ENABLED"] is False
+
+    assert config["SESSION_COOKIE_SECURE"] is True
+
+    assert config["SESSION_COOKIE_HTTPONLY"] is True
+
+    assert config["SESSION_COOKIE_SAMESITE"] == "Lax"
+
+
+def test_load_config_rejects_phone_verification_without_sms_delivery(
+        monkeypatch,
+):
+    _set_required_application_environment(monkeypatch)
+
+    monkeypatch.setenv(
+        "PHONE_VERIFICATION_ENABLED",
+        "true",
+    )
+
+    with pytest.raises(
+            RuntimeError,
+            match="SMS provider and background delivery worker",
+    ):
+        load_config()
