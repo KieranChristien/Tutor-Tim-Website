@@ -1,11 +1,11 @@
 {% extends "auth/_base.html" %}
 {% from "auth/_macros.html" import render_field, render_form_errors %}
 
-{% block title %}My Profile | Tutor Tim{% endblock %}
+{% block title %}My Account | Tutor Tim{% endblock %}
 
 {% block eyebrow %}Account details{% endblock %}
 
-{% block heading %}Your profile{% endblock %}
+{% block heading %}Your account{% endblock %}
 
 {% block intro %}
 Manage your personal information and preferences. Keep your details
@@ -17,7 +17,7 @@ up to date so your tutoring experience runs smoothly.
 <form
         class="auth-form"
         method="post"
-        action="{{ url_for('student.profile') }}"
+        action="{{ url_for('student.account') }}"
 >
     {{ form.hidden_tag() }}
 
@@ -39,27 +39,20 @@ up to date so your tutoring experience runs smoothly.
 </form>
 
 <div class="auth-note">
-    <h3>Contact information</h3>
+    <h3>Account security</h3>
 
-    <dl class="facts">
-        <div>
-            <dt>Email address</dt>
-            <dd>{{ current_user.email or "Not provided" }}</dd>
-        </div>
-
-        <div>
-            <dt>Phone number</dt>
-            <dd>{{ current_user.phone_number or "Not provided" }}</dd>
-        </div>
-    </dl>
+    <p>
+        Your contact details and password are managed
+        separately to protect your account.
+    </p>
 
     <div class="auth-links">
         <a href="{{ url_for('auth.change_email') }}">
-            Change email address
+            Manage email address
         </a>
 
         <a href="{{ url_for('auth.change_password') }}">
-            Change password
+            Manage password
         </a>
     </div>
 </div>

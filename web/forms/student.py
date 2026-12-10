@@ -1,23 +1,11 @@
-from typing import Mapping, Sequence, Any
-
-from flask import current_app
 from flask_wtf import FlaskForm
 from wtforms import SelectField
 from wtforms.fields.simple import (
-    EmailField,
-    PasswordField,
     StringField,
     SubmitField
 )
 
-from web.forms.helpers.common import lower_string, strip_string
-from web.forms.helpers.contact import (
-    email_render_kw,
-    email_validators,
-    phone_validators,
-    phone_render_kw,
-)
-from web.forms.helpers.passwords import password_render_kw, password_validators
+from web.forms.helpers.common import strip_string
 from web.forms.helpers.strings import string_render_kw, string_validators
 from web.forms.helpers.timezones import (
     TIMEZONE_CHOICES,
@@ -30,7 +18,7 @@ from web.forms.helpers.timezones import (
 # FORMS
 # ------------------------------------------------------------------------------------------------------
 
-class ProfileForm(FlaskForm):
+class AccountForm(FlaskForm):
     name = StringField(
         "Name",
         validators=string_validators(

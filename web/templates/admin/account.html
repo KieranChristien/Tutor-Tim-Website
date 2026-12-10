@@ -1,0 +1,48 @@
+{% extends "auth/_base.html" %}
+{% from "auth/_macros.html" import render_field, render_form_errors %}
+
+{% block title %}Administrator Account | Tutor Tim{% endblock %}
+
+{% block eyebrow %}Administrator settings{% endblock %}
+
+{% block heading %}Administrator account{% endblock %}
+
+{% block intro %}
+Manage your administrator profile separately from student accounts.
+{% endblock %}
+
+{% block content %}
+
+<form
+        class="auth-form"
+        method="post"
+        action="{{ url_for('admin.account') }}"
+>
+    {{ form.hidden_tag() }}
+
+    {{ render_form_errors(form) }}
+
+    {{ render_field(form.name) }}
+
+    {{ render_field(form.timezone) }}
+
+    <div class="auth-actions">
+        {{ form.submit(class_="btn auth-submit") }}
+    </div>
+</form>
+
+<div class="auth-note">
+    <h3>Account security</h3>
+
+    <div class="auth-links">
+        <a href="{{ url_for('auth.change_email') }}">
+            Change email
+        </a>
+
+        <a href="{{ url_for('auth.change_password') }}">
+            Change password
+        </a>
+    </div>
+</div>
+
+{% endblock %}

@@ -5,131 +5,119 @@ from functools import wraps
 from web.models.user import UserRole
 
 
-def admin_required(func):
+def user_role_required(*allowed_roles: UserRole, fresh: bool = False):
     """
-    Require the currently authenticated user to be an administrator.
+    Require the authenticated user to have one of the specified roles.
 
-    :param func: The view function to decorate.
-    :type func: function
-    """
+    Args:
+        *allowed_roles: One or more UserRole values permitted to access
+            the decorated view.
+        fresh: Whether the user must have a fresh authenticated session.
 
-    @wraps(func)
-    @login_required
-    def decorated_view(*args, **kwargs):
-        if current_user.role != UserRole.ADMIN:
-            current_app.logger.warning(
-
-                "Authorization denied: administrator privileges required. "
-                "actor_user_id=%s actor_role=%s endpoint=%s",
-                current_user.id,
-                current_user.role,
-                request.endpoint or func.__name__,
-            )
-            abort(403)
-
-        return func(*args, **kwargs)
-
-    return decorated_view
-
-
-def fresh_admin_required(func):
-    """
-    Require the currently authenticated user to be a fresh administrator.
-
-    :param func: The view function to decorate.
-    :type func: function
+    Example:
+        @user_role_required(UserRole.ADMIN)
+        @user_role_required(UserRole.ADMIN, fresh=True)
+        @user_role_required(UserRole.ADMIN, UserRole.STUDENT)
     """
 
-    @wraps(func)
-    @fresh_login_required
-    def decorated_view(*args, **kwargs):
-        if current_user.role != UserRole.ADMIN:
-            current_app.logger.warning(
+    if not allowed_roles:
+        raise ValueError("At least one allowed role must be specified.")
 
-                "Authorization denied: administrator privileges required. "
-                "actor_user_id=%s actor_role=%s endpoint=%s",
-                current_user.id,
-                current_user.role,
-                request.endpoint or func.__name__,
-            )
-            abort(403)
+    # Normalise strings and enum values into UserRole instances.
+    try:
+        allowed_roles = frozenset(
+            UserRole(role) for role in allowed_roles
+        )
+    except ValueError as exc:
+        raise ValueError("An invalid user role was specified.") from exc
 
-        return func(*args, **kwargs)
+    def decorator(func):
+        @wraps(func)
+        def decorated_view(*args, **kwargs):
+            if current_user.role not in allowed_roles:
+                current_app.logger.warning(
+                    "Authorization denied: insufficient role privileges. "
+                    "actor_user_id=%s actor_role=%s allowed_roles=%s "
+                    "endpoint=%s",
+                    current_user.id,
+                    current_user.role,
+                    sorted(role.value for role in allowed_roles),
+                    request.endpoint or func.__name__,
+                )
+                abort(403)
 
-    return decorated_view
+            return func(*args, **kwargs)
+
+        # Apply authentication outside the role check so anonymous
+        # users are redirected to login before their role is inspected.
+        authentication_required = (
+            fresh_login_required if fresh else login_required
+        )
+
+        return authentication_required(decorated_view)
+
+    return decorator
 
 
-def self_or_admin_required(func):
+def self_or_user_role_required(*allowed_roles: UserRole, fresh: bool = False):
     """
-    Require the current user to be accessing their own account
-    or to be an administrator.
+    Require the authenticated user to own the requested resource
+    or have one of the specified roles.
 
-    :param func: The view function to decorate.
-    :type func: function
-    """
+    Args:
+        *allowed_roles: One or more UserRole values permitted to access
+            the decorated view, in addition to the resource owner.
+        fresh: Whether the user must have a fresh authenticated session.
 
-    @wraps(func)
-    @login_required
-    def decorated_view(*args, **kwargs):
-        user_id = kwargs.get("user_id")
-
-        if user_id is None:
-            current_app.logger.error(
-                "Authorization decorator misconfigured: "
-                "missing user_id route parameter. endpoint=%s",
-                request.endpoint or func.__name__,
-            )
-            raise RuntimeError("self_or_admin_required requires a user_id route parameter.")
-
-        if current_user.id != user_id and current_user.role != UserRole.ADMIN:
-            current_app.logger.warning(
-                "Authorization denied: user attempted to access "
-                "another user's account. actor_user_id=%s "
-                "target_user_id=%s endpoint=%s",
-                current_user.id,
-                user_id,
-                request.endpoint or func.__name__,
-            )
-            abort(403)
-
-        return func(*args, **kwargs)
-
-    return decorated_view
-
-
-def fresh_self_or_admin_required(func):
-    """
-    Require the current user to be accessing their own account
-    or to be an administrator.
-
-    :param func: The view function to decorate.
-    :type func: function
+    Example:
+        @self_or_user_role_required(UserRole.ADMIN)
+        @self_or_user_role_required(UserRole.ADMIN, fresh=True)
+        @self_or_user_role_required(UserRole.ADMIN, UserRole.STUDENT)
     """
 
-    @wraps(func)
-    @fresh_login_required
-    def decorated_view(*args, **kwargs):
-        user_id = kwargs.get("user_id")
+    if not allowed_roles:
+        raise ValueError("At least one allowed role must be specified.")
 
-        if user_id is None:
-            current_app.logger.error(
-                "Authorization decorator misconfigured: "
-                "missing user_id route parameter. endpoint=%s",
-                request.endpoint or func.__name__,
-            )
-            raise RuntimeError("self_or_admin_required requires a user_id route parameter.")
+    # Normalise strings and enum values into UserRole instances.
+    try:
+        allowed_roles = frozenset(
+            UserRole(role) for role in allowed_roles
+        )
+    except ValueError as exc:
+        raise ValueError("An invalid user role was specified.") from exc
 
-        if current_user.id != user_id and current_user.role != UserRole.ADMIN:
-            current_app.logger.warning(
-                "Authorization denied: user attempted to access "
-                "another user's account. actor_user_id=%s "
-                "target_user_id=%s endpoint=%s",
-                current_user.id,
-                user_id,
-                request.endpoint or func.__name__,
-            )
-            abort(403)
+    def decorator(func):
+        @wraps(func)
+        def decorated_view(*args, **kwargs):
+            user_id = kwargs.get("user_id")
+            if user_id is None:
+                current_app.logger.error(
+                    "Authorization decorator misconfigured: "
+                    "missing user_id route parameter. endpoint=%s",
+                    request.endpoint or func.__name__,
+                )
+                raise RuntimeError("self_or_user_role_required requires a user_id route parameter.")
 
-        return func(*args, **kwargs)
+            if current_user.id != user_id and current_user.role not in allowed_roles:
+                current_app.logger.warning(
+                    "Authorization denied: insufficient role privileges. "
+                    "actor_user_id=%s actor_role=%s allowed_roles=%s "
+                    "endpoint=%s",
+                    current_user.id,
+                    current_user.role,
+                    sorted(role.value for role in allowed_roles),
+                    request.endpoint or func.__name__,
+                )
+                abort(403)
 
-    return decorated_view
+            return func(*args, **kwargs)
+
+        # Apply authentication outside the role check so anonymous
+        # users are redirected to login before their role is inspected.
+        authentication_required = (
+            fresh_login_required if fresh else login_required
+        )
+
+        return authentication_required(decorated_view)
+
+    return decorator

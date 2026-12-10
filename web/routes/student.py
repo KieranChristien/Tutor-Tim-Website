@@ -1,23 +1,31 @@
-from flask import Blueprint, render_template, redirect, url_for
+from flask import (
+    Blueprint,
+    make_response,
+    redirect,
+    render_template,
+    url_for,
+)
 from flask_limiter.util import get_remote_address
-from flask_login import current_user, login_required
+from flask_login import current_user
 
 from web import limiter
-from web.forms.student import ProfileForm
+from web.decorators import user_role_required
+from web.forms.student import AccountForm
+from web.models.user import UserRole
 from web.services.database import commit_session
 
-student = Blueprint('student', __name__, url_prefix="/account")
+student = Blueprint('student', __name__, url_prefix="/student")
 
 
-@student.route("/profile", methods=["GET", "POST"])
-@login_required
+@student.route("/account", methods=["GET", "POST"])
+@user_role_required(UserRole.STUDENT)
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
     methods=["POST"],
 )
-def profile():
-    form = ProfileForm()
+def account():
+    form = AccountForm()
 
     # Populate the form when initially viewing the page.
     if not form.is_submitted():
@@ -30,11 +38,18 @@ def profile():
         current_user.timezone = form.timezone.data
 
         if commit_session(
-                success_message="Your profile has been updated.",
+                success_message="Your account has been updated.",
         ):
-            return redirect(url_for("student.profile"))
+            return redirect(url_for("student.account"))
 
-    return render_template(
-        "student/profile.html",
-        form=form,
+    response = make_response(
+        render_template(
+            "student/account.html",
+            form=form,
+        )
     )
+
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["Pragma"] = "no-cache"
+
+    return response

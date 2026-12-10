@@ -1,5 +1,5 @@
 import hmac
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from flask import (
@@ -8,19 +8,20 @@ from flask import (
     current_app,
     flash,
     g,
+    redirect,
     render_template,
     request,
     session,
     url_for,
-    redirect,
 )
 from flask_limiter.util import get_remote_address
 from flask_login import (
     confirm_login,
     current_user,
+    fresh_login_required,
     login_user,
     login_required,
-    logout_user, fresh_login_required,
+    logout_user,
 )
 from sqlalchemy import update
 
@@ -31,13 +32,15 @@ from web.extensions import (
 )
 from web.models.audit_log import AuditActorType, AuditLog
 from web.forms.auth import (
+    ChangeEmailForm,
+    ChangePasswordForm,
     ForgotPasswordForm,
     LoginForm,
     PasswordResetForm,
     ReauthenticationForm,
     RegisterForm,
     ResendVerificationForm,
-    VerifyTokenForm, ChangeEmailForm, ChangePasswordForm,
+    VerifyTokenForm,
 )
 from web.models.auth import AuthTokenPurpose, AuthToken
 from web.models.user import User
@@ -62,8 +65,10 @@ from web.services.auth import (
     verify_user_password,
 )
 from web.services.auth_notifications import (
+    queue_email_change_notification,
+    queue_email_recovery_notification,
     queue_password_reset_notification,
-    queue_verification_notification, queue_email_change_notification, queue_email_recovery_notification,
+    queue_verification_notification,
 )
 from web.services.auth_tokens import (
     InvalidAuthTokenError,
@@ -186,6 +191,16 @@ def load_user(user_id: str) -> User | None:
         return None
 
     if user.password_reset_required_at is not None:
+        return None
+
+    stored_session_version = session.get(
+        "_session_version"
+    )
+
+    if (
+            not isinstance(stored_session_version, int)
+            or stored_session_version != user.session_version
+    ):
         return None
 
     return user
@@ -510,6 +525,8 @@ def login():
             password_hash_fingerprint(user.password_hash)
         )
 
+        session["_session_version"] = user.session_version
+
         current_app.logger.info(
             "User login successful. user_id=%s identifier_type=%s",
             user.id,
@@ -657,7 +674,6 @@ def change_password():
     form = ChangePasswordForm()
 
     if form.validate_on_submit():
-
         user = current_user._get_current_object()
 
         # Verify the existing password.
@@ -668,7 +684,7 @@ def change_password():
             g.password_change_failed = True
 
             current_app.logger.warning(
-                "Password change failed. user_id=%s",
+                "Password change failed, incorrect password. user_id=%s",
                 user.id,
             )
 
@@ -687,98 +703,102 @@ def change_password():
                         "reason": "incorrect_current_password",
                     },
                     ip_address=request.remote_addr,
-                    user_agent=(
-                            request.user_agent.string[:500] or None
-                    ),
+                    user_agent=request.user_agent.string[:500] or None,
                 )
             )
 
             if not commit_session(
                     error_message=None,
                     debug_message=(
-                            "Failed to commit unsuccessful password-change audit."
+                            "Failed to commit unsuccessful password-change failure audit."
                     ),
             ):
                 abort(500)
 
-        else:
-            now = datetime.now(timezone.utc)
-
-            # Generate the new password hash.
-            user.password_hash = hash_password(
-                form.new_password.data
+            return render_template(
+                "auth/change_password.html",
+                form=form,
             )
 
-            # Generate the fingerprint for this session.
-            # Existing sessions on other devices will no longer match.
-            new_fingerprint = password_hash_fingerprint(
-                user.password_hash
+        now = datetime.now(timezone.utc)
+
+        # Generate the new password hash.
+        user.password_hash = hash_password(
+            form.new_password.data
+        )
+
+        # Generate the fingerprint for this session.
+        # Existing sessions on other devices will no longer match.
+        new_fingerprint = password_hash_fingerprint(
+            user.password_hash
+        )
+
+        user.session_version += 1
+
+        # Invalidate all outstanding authentication tokens.
+        # This includes password-reset and contact-change tokens.
+        db.session.execute(
+            update(AuthToken)
+            .where(
+                AuthToken.user_id == user.id,
+                AuthToken.used_at.is_(None),
+                AuthToken.revoked_at.is_(None),
+            )
+            .values(
+                revoked_at=now,
+            )
+        )
+
+        # Record the successful password change.
+        db.session.add(
+            AuditLog(
+                actor_user_id=user.id,
+                actor_type=AuditActorType.USER,
+                action="auth.password_change.succeeded",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata_={
+                    "method": "authenticated_user",
+                },
+                ip_address=request.remote_addr,
+                user_agent=request.user_agent.string[:500] or None,
+            )
+        )
+
+        # Save everything in one transaction.
+        if not commit_session(
+                success_message=(
+                        "Your password has been changed successfully."
+                ),
+                error_message=(
+                        "Unable to change your password. "
+                        "Please try again."
+                ),
+                debug_message=(
+                        "Failed to commit password change."
+                ),
+        ):
+            return render_template(
+                "auth/change_password.html",
+                form=form,
             )
 
-            # Invalidate all outstanding authentication tokens.
-            # This includes password-reset and contact-change tokens.
-            db.session.execute(
-                update(AuthToken)
-                .where(
-                    AuthToken.user_id == user.id,
-                    AuthToken.used_at.is_(None),
-                    AuthToken.revoked_at.is_(None),
-                )
-                .values(
-                    revoked_at=now,
-                )
-            )
+        # Keep this authenticated session alive.
+        # All other sessions retain the old fingerprint
+        # and will be invalidated by load_user().
+        session["_password_hash_fingerprint"] = new_fingerprint
 
-            # Record the successful password change.
-            db.session.add(
-                AuditLog(
-                    actor_user_id=user.id,
-                    actor_type=AuditActorType.USER,
-                    action="auth.password_change.succeeded",
-                    entity_type="user",
-                    entity_id=str(user.id),
-                    metadata_={
-                        "method": "authenticated_user",
-                    },
-                    ip_address=request.remote_addr,
-                    user_agent=(
-                            request.user_agent.string[:500] or None
-                    ),
-                )
-            )
+        session["_session_version"] = user.session_version
 
-            # Save everything in one transaction.
-            if not commit_session(
-                    success_message=(
-                            "Your password has been changed successfully."
-                    ),
-                    error_message=(
-                            "Unable to change your password. "
-                            "Please try again."
-                    ),
-                    debug_message=(
-                            "Failed to commit password change."
-                    ),
-            ):
-                return render_template(
-                    "auth/change_password.html",
-                    form=form,
-                )
+        current_app.logger.info(
+            "Password changed successfully. user_id=%s",
+            user.id,
+        )
 
-            # Keep this authenticated session alive.
-            # All other sessions retain the old fingerprint
-            # and will be invalidated by load_user().
-            session["_password_hash_fingerprint"] = new_fingerprint
-
-            current_app.logger.info(
-                "Password changed successfully. user_id=%s",
-                user.id,
-            )
-
-            return redirect(
-                url_for("auth.change_password"),
-                code=303,
-            )
+        return redirect(
+            url_for("auth.change_password"),
+            code=303,
+        )
 
     return render_template(
         "auth/change_password.html",
@@ -1454,6 +1474,9 @@ def password_reset(token: str):
         # A successful password reset clears the mandatory reset flag.
         user.password_reset_required_at = None
 
+        # Keep all previously issued sessions invalid after the reset.
+        user.session_version += 1
+
         # Ensure the consumed token is flushed before
         # revoking the remaining outstanding tokens.
         db.session.flush()
@@ -1570,6 +1593,11 @@ def change_email():
         ):
             g.email_change_failed = True
 
+            current_app.logger.warning(
+                "Email change failed, incorrect password. user_id=%s",
+                user.id,
+            )
+
             form.current_password.errors.append(
                 "Your current password is incorrect."
             )
@@ -1591,7 +1619,7 @@ def change_email():
 
             if not commit_session(
                     error_message=None,
-                    debug_message="Failed to record email-change failure.",
+                    debug_message="Failed to record email-change failure audit.",
             ):
                 abort(500)
 
@@ -1797,10 +1825,11 @@ def confirm_email_change():
 
         now = datetime.now(timezone.utc)
 
-        old_email = user.email
-
         user.email = new_email
         user.email_verified_at = now
+
+        # Revoke every previously issued authenticated session.
+        user.session_version += 1
 
         # An old verification link must not be able to
         # interfere with the newly verified address.
@@ -1839,6 +1868,8 @@ def confirm_email_change():
                         "Failed to commit email address change."
                 ),
         ):
+            session.clear()
+
             return render_template(
                 "auth/status.html",
                 title="Email change unsuccessful",
@@ -1972,6 +2003,9 @@ def recover_email_change():
 
         # Immediately require a password reset.
         user.password_reset_required_at = now
+
+        # Immediately revoke all existing sessions on every device.
+        user.session_version += 1
 
         # Record the recovery event.
         db.session.add(

@@ -115,6 +115,13 @@ class User(UserMixin, db.Model):
         nullable=False,
     )
 
+    session_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
+
     role: Mapped[UserRole] = mapped_column(
         nullable=False,
         default=UserRole.STUDENT,
