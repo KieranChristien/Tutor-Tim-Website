@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timedelta, timezone
-from itertools import count
 
 import pytest
 from cryptography.fernet import Fernet
 
+from tests.support.users import make_verified_user
 from web.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
@@ -17,8 +17,6 @@ from web.security.passwords import (
     verify_password_hash,
 )
 from web.services.auth_tokens import issue_auth_token
-
-_TEST_REMOTE_IPS = count(1)
 
 
 # ---------------------------------------------------------------------------
@@ -45,34 +43,6 @@ def configure_auth_recovery_test_environment(
         "PUBLIC_BASE_URL",
         "https://example.test",
     )
-
-    # Give every test a separate IP address.
-    # All requests within that test retain the same IP.
-    ip_number = next(_TEST_REMOTE_IPS)
-
-    if ip_number > 254:
-        pytest.fail("Too many authentication tests for the IP allocator.")
-
-    client.environ_base["REMOTE_ADDR"] = (
-        f"192.0.2.{ip_number}"
-    )
-
-
-def make_verified_user(user_factory, **kwargs):
-    """Create a user with a verified, syntactically valid email."""
-
-    kwargs.setdefault(
-        "email",
-        "verified@example.com",
-    )
-
-    user = user_factory(**kwargs)
-
-    user.email_verified_at = datetime.now(timezone.utc)
-
-    db.session.flush()
-
-    return user
 
 
 def issue_reset_token(user, *, lifetime=timedelta(minutes=30)):
@@ -587,6 +557,7 @@ def test_password_reset_invalidates_sessions_created_with_old_password_hash(
 
     with app.test_request_context():
         session["_password_hash_fingerprint"] = old_fingerprint
+        session["_session_version"] = user.session_version
 
         assert load_user(str(user.id)) is user
 

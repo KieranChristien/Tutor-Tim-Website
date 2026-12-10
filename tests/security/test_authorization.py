@@ -1,4 +1,5 @@
 from tests.support.authentication import login_as
+from tests.support.users import make_verified_user
 from web.models.user import UserRole
 
 
@@ -7,7 +8,7 @@ from web.models.user import UserRole
 # --------------------------------------------------
 
 def test_admin_required_rejects_non_admin(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -18,7 +19,7 @@ def test_admin_required_rejects_non_admin(client, user_factory):
 
 
 def test_admin_required_allows_admin(client, user_factory):
-    admin = user_factory(role=UserRole.ADMIN)
+    admin = make_verified_user(user_factory, role=UserRole.ADMIN)
 
     login_as(client, admin)
 
@@ -29,7 +30,7 @@ def test_admin_required_allows_admin(client, user_factory):
 
 
 def test_self_or_admin_allows_owner(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -41,8 +42,8 @@ def test_self_or_admin_allows_owner(client, user_factory):
 
 
 def test_self_or_admin_rejects_other_user(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
-    another_student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
+    another_student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -55,8 +56,8 @@ def test_self_or_admin_rejects_other_user(client, user_factory):
 
 
 def test_self_or_admin_allows_admin(client, user_factory):
-    admin = user_factory(role=UserRole.ADMIN)
-    student = user_factory(role=UserRole.STUDENT)
+    admin = make_verified_user(user_factory, role=UserRole.ADMIN)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, admin)
 
@@ -72,7 +73,7 @@ def test_self_or_admin_allows_admin(client, user_factory):
 # --------------------------------------------------
 
 def test_fresh_admin_allows_fresh_admin(client, user_factory):
-    admin = user_factory(role=UserRole.ADMIN)
+    admin = make_verified_user(user_factory, role=UserRole.ADMIN)
 
     login_as(client, admin)
 
@@ -82,7 +83,7 @@ def test_fresh_admin_allows_fresh_admin(client, user_factory):
 
 
 def test_fresh_admin_rejects_non_admin(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -92,7 +93,7 @@ def test_fresh_admin_rejects_non_admin(client, user_factory):
 
 
 def test_fresh_admin_requires_reauthentication(client, user_factory):
-    admin = user_factory(role=UserRole.ADMIN)
+    admin = make_verified_user(user_factory, role=UserRole.ADMIN)
 
     login_as(client, admin, fresh=False)
 
@@ -107,7 +108,7 @@ def test_fresh_admin_requires_reauthentication(client, user_factory):
 # --------------------------------------------------
 
 def test_fresh_self_or_admin_allows_owner(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -119,8 +120,8 @@ def test_fresh_self_or_admin_allows_owner(client, user_factory):
 
 
 def test_fresh_self_or_admin_rejects_other_user(client, user_factory):
-    student = user_factory(role=UserRole.STUDENT)
-    another_student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
+    another_student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student)
 
@@ -132,8 +133,8 @@ def test_fresh_self_or_admin_rejects_other_user(client, user_factory):
 
 
 def test_fresh_self_or_admin_allows_admin(client, user_factory):
-    admin = user_factory(role=UserRole.ADMIN)
-    student = user_factory(role=UserRole.STUDENT)
+    admin = make_verified_user(user_factory, role=UserRole.ADMIN)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, admin)
 
@@ -148,7 +149,7 @@ def test_fresh_self_or_admin_requires_reauthentication(
         client,
         user_factory,
 ):
-    student = user_factory(role=UserRole.STUDENT)
+    student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student, fresh=False)
 

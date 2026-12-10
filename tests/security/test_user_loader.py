@@ -2,9 +2,19 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from tests.support.authentication import make_auth_user
+from tests.support.users import make_auth_user
 from web.routes.auth import load_user
 from web.security.passwords import password_hash_fingerprint
+
+
+def set_valid_loader_session(user):
+    from flask import session
+
+    session["_password_hash_fingerprint"] = (
+        password_hash_fingerprint(user.password_hash)
+    )
+
+    session["_session_version"] = user.session_version
 
 
 # ==================================================
@@ -15,16 +25,12 @@ def test_load_user_returns_valid_active_verified_user(
         app,
         user_factory,
 ):
-    from flask import session
-
     user = make_auth_user(
         user_factory,
     )
 
     with app.test_request_context():
-        session["_password_hash_fingerprint"] = (
-            password_hash_fingerprint(user.password_hash)
-        )
+        set_valid_loader_session(user)
 
         loaded_user = load_user(
             str(user.id),
@@ -62,17 +68,13 @@ def test_load_user_rejects_unverified_email(
         app,
         user_factory,
 ):
-    from flask import session
-
     user = make_auth_user(
         user_factory,
         verified=False,
     )
 
     with app.test_request_context():
-        session["_password_hash_fingerprint"] = (
-            password_hash_fingerprint(user.password_hash)
-        )
+        set_valid_loader_session(user)
 
         assert load_user(str(user.id)) is None
 
@@ -90,8 +92,6 @@ def test_load_user_rejects_ineligible_accounts(
         user_factory,
         account_state,
 ):
-    from flask import session
-
     user = make_auth_user(
         user_factory,
     )
@@ -110,10 +110,7 @@ def test_load_user_rejects_ineligible_accounts(
         user.anonymized_at = now + timedelta(days=2)
 
     with app.test_request_context():
-
-        session["_password_hash_fingerprint"] = (
-            password_hash_fingerprint(user.password_hash)
-        )
+        set_valid_loader_session(user)
 
         assert load_user(str(user.id)) is None
 
@@ -143,5 +140,7 @@ def test_load_user_rejects_invalid_session_fingerprint(
             session["_password_hash_fingerprint"] = (
                 stored_fingerprint
             )
+
+            session["_session_version"] = user.session_version
 
         assert load_user(str(user.id)) is None

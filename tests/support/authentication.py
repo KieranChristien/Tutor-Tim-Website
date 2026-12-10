@@ -1,14 +1,39 @@
 """Shared authentication helpers for tests."""
 
-from datetime import datetime, timezone
-
-from web import db
-from web.security.passwords import hash_password
+from tests.support.users import TEST_PASSWORD
 
 
 # --------------------------------------------------
 # Test helpers
 # --------------------------------------------------
+
+def login(
+        client,
+        user,
+        *,
+        password=TEST_PASSWORD,
+        next_url=None,
+):
+    """Submit the production login form for a test user."""
+
+    query_string = (
+        {"next": next_url}
+        if next_url is not None
+        else None
+    )
+
+    return client.post(
+        "/login",
+        query_string=query_string,
+        data={
+            "email": user.email,
+            "phone_number": "",
+            "password": password,
+            "submit": "Submit",
+        },
+        follow_redirects=False,
+    )
+
 
 def login_as(client, user, *, fresh=True):
     """Authenticate a test user."""
@@ -19,34 +44,3 @@ def login_as(client, user, *, fresh=True):
     )
 
     assert response.status_code == 204
-
-
-TEST_PASSWORD = "CorrectHorseBatteryStaple123"
-
-
-def make_auth_user(
-        user_factory,
-        *,
-        email="security@example.com",
-        verified=True,
-        is_active=True,
-):
-    """Create an account with a real password hash."""
-
-    user = user_factory(
-        email=email,
-        is_active=is_active,
-    )
-
-    user.password_hash = hash_password(
-        TEST_PASSWORD,
-    )
-
-    if verified:
-        user.email_verified_at = datetime.now(
-            timezone.utc,
-        )
-
-    db.session.flush()
-
-    return user

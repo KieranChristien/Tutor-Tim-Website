@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from tests.support.users import TEST_PASSWORD
 from web.security.passwords import hash_password, verify_password_hash
 from web.services.auth import (
     InvalidCredentialsError,
@@ -18,7 +19,6 @@ from web.services.auth import (
     verify_user_password,
 )
 
-TEST_PASSWORD = "CorrectHorseBatteryStaple123"
 TEST_TIMEZONE = "Africa/Johannesburg"
 
 

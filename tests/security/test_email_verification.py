@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from tests.support.authentication import make_auth_user
+from tests.support.users import make_auth_user
 from web import db
 from web.models.audit_log import AuditLog
 from web.models.auth import (

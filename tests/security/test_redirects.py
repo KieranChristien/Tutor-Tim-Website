@@ -15,7 +15,7 @@ from web.routes.auth import _is_safe_url
         "/login",
         "/privacy?section=terms",
         "/search?q=English%20lessons",
-        "/account/profile",
+        "/student/account",
     ],
 )
 def test_safe_local_redirects_are_accepted(

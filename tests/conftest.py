@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import sys
+from ipaddress import ip_address
+from itertools import count
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -17,14 +19,14 @@ from sqlalchemy.engine import make_url
 
 from web import create_app
 from web.decorators import (
-    admin_required,
-    fresh_admin_required,
-    fresh_self_or_admin_required,
-    self_or_admin_required,
+    self_or_user_role_required,
+    user_role_required,
 )
 from web.extensions import db, limiter, login_manager
-from web.models.user import User
+from web.models.user import User, UserRole
 from web.security.passwords import password_hash_fingerprint
+
+_TEST_CLIENT_IPS = count(1)
 
 
 # ==================================================
@@ -242,11 +244,14 @@ def register_error_test_routes(app):
                     in {"true", "1", "yes"}
             )
 
-            login_user(user, fresh=fresh)
+            if not login_user(user, fresh=fresh):
+                abort(403)
 
             session["_password_hash_fingerprint"] = (
                 password_hash_fingerprint(user.password_hash)
             )
+
+            session["_session_version"] = user.session_version
 
             return "", 204
 
@@ -255,12 +260,12 @@ def register_error_test_routes(app):
         # --------------------------------------------------
 
         @app.get("/_test/errors/admin")
-        @admin_required
+        @user_role_required(UserRole.ADMIN)
         def test_admin_access():
             return "Administrator access granted.", 200
 
         @app.get("/_test/errors/users/<int:user_id>")
-        @self_or_admin_required
+        @self_or_user_role_required(UserRole.ADMIN)
         def test_self_or_admin_access(user_id: int):
             return "Account access granted.", 200
 
@@ -269,12 +274,12 @@ def register_error_test_routes(app):
         # --------------------------------------------------
 
         @app.get("/_test/errors/fresh-admin")
-        @fresh_admin_required
+        @user_role_required(UserRole.ADMIN, fresh=True)
         def test_fresh_admin_access():
             return "Fresh administrator access granted.", 200
 
         @app.get("/_test/errors/fresh-users/<int:user_id>")
-        @fresh_self_or_admin_required
+        @self_or_user_role_required(UserRole.ADMIN, fresh=True)
         def test_fresh_self_or_admin_access(user_id: int):
             return "Fresh account access granted.", 200
 
@@ -317,6 +322,22 @@ def register_error_test_routes(app):
         # Restore the original Flask-Login configuration.
         login_manager.login_view = original_login_view
         login_manager.refresh_view = original_refresh_view
+
+
+@pytest.fixture(autouse=True)
+def isolate_client_ip(client):
+    """
+    Give each test a unique IP address.
+
+    Requests made by the same test client retain the same address,
+    so rate-limit behaviour can still be tested within a test.
+    """
+
+    ip_number = next(_TEST_CLIENT_IPS)
+
+    client.environ_base["REMOTE_ADDR"] = str(
+        ip_address(0x0A000000 + ip_number)
+    )
 
 
 # ==================================================

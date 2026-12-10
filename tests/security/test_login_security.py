@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from tests.support.authentication import TEST_PASSWORD, make_auth_user
+from tests.support.users import TEST_PASSWORD, make_auth_user
 from web import db
 from web.models.auth import AuthTokenPurpose
 

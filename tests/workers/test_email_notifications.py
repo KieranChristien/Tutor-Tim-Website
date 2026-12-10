@@ -349,3 +349,36 @@ def test_worker_removes_database_session_after_exception(
     assert worker_environment[
                "database_session"
            ].remove_calls == 1
+
+
+def test_worker_processes_email_recovery_notifications(
+        worker_environment,
+        monkeypatch,
+):
+    calls = []
+
+    stop_event = worker_environment["stop_event"]
+
+    def fake_batch(handler, **kwargs):
+        calls.append(kwargs)
+        stop_event.set()
+
+        return {
+            "claimed": 1,
+            "processed": 1,
+            "retried": 0,
+            "dead_lettered": 0,
+            "failed": 0,
+        }
+
+    monkeypatch.setattr(
+        worker,
+        "run_notification_batch",
+        fake_batch,
+    )
+
+    worker.main()
+
+    assert "auth.email_change_recovery" in (
+        calls[0]["template_keys"]
+    )

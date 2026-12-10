@@ -1,69 +1,9 @@
-from datetime import datetime, timezone
+from sqlalchemy import select, update
 
-from sqlalchemy import select
-
-from web import db
+from tests.support.authentication import login
+from tests.support.users import TEST_PASSWORD, make_verified_user
+from web.models import User
 from web.models.audit_log import AuditLog
-from web.security.passwords import hash_password
-
-
-# ==================================================
-# TEST HELPERS
-# ==================================================
-
-def make_verified_user(
-    user_factory,
-    *,
-    email="auth-flow@example.com",
-):
-    """
-    Create a student with a valid password and verified email.
-    """
-
-    user = user_factory(
-        email=email,
-    )
-
-    user.password_hash = hash_password(
-        "CorrectHorseBatteryStaple123"
-    )
-
-    user.email_verified_at = datetime.now(
-        timezone.utc
-    )
-
-    db.session.flush()
-
-    return user
-
-
-def login(
-    client,
-    user,
-    *,
-    next_url=None,
-):
-    """
-    Submit the production login form for a test user.
-    """
-
-    query_string = (
-        {"next": next_url}
-        if next_url is not None
-        else None
-    )
-
-    return client.post(
-        "/login",
-        query_string=query_string,
-        data={
-            "email": user.email,
-            "phone_number": "",
-            "password": "CorrectHorseBatteryStaple123",
-            "submit": "Submit",
-        },
-        follow_redirects=False,
-    )
 
 
 # ==================================================
@@ -71,13 +11,11 @@ def login(
 # ==================================================
 
 def test_login_establishes_fresh_session_and_records_audit(
-    client,
-    user_factory,
-    db_session,
-):
-    user = make_verified_user(
+        client,
         user_factory,
-    )
+        db_session,
+):
+    user = make_verified_user(user_factory)
 
     response = login(
         client,
@@ -103,7 +41,6 @@ def test_login_establishes_fresh_session_and_records_audit(
     assert event is not None
 
     with client.session_transaction() as browser_session:
-
         assert browser_session.get("_user_id") == str(user.id)
 
         assert browser_session.get("_fresh") is True
@@ -114,12 +51,10 @@ def test_login_establishes_fresh_session_and_records_audit(
 
 
 def test_login_rejects_external_next_redirect(
-    client,
-    user_factory,
-):
-    user = make_verified_user(
+        client,
         user_factory,
-    )
+):
+    user = make_verified_user(user_factory)
 
     response = login(
         client,
@@ -133,8 +68,8 @@ def test_login_rejects_external_next_redirect(
 
 
 def test_failed_login_uses_generic_message_and_records_anonymous_audit(
-    client,
-    db_session,
+        client,
+        db_session,
 ):
     response = client.post(
         "/login",
@@ -149,8 +84,8 @@ def test_failed_login_uses_generic_message_and_records_anonymous_audit(
     assert response.status_code == 200
 
     assert (
-        b"Invalid email/phone number or password."
-        in response.data
+            b"Invalid email/phone number or password."
+            in response.data
     )
 
     event = db_session.scalar(
@@ -173,12 +108,10 @@ def test_failed_login_uses_generic_message_and_records_anonymous_audit(
 # ==================================================
 
 def test_reauthentication_requires_correct_password_and_refreshes_session(
-    client,
-    user_factory,
-):
-    user = make_verified_user(
+        client,
         user_factory,
-    )
+):
+    user = make_verified_user(user_factory)
 
     login_response = login(
         client,
@@ -203,8 +136,8 @@ def test_reauthentication_requires_correct_password_and_refreshes_session(
     assert failed.status_code == 200
 
     assert (
-        b"Incorrect password. Please try again."
-        in failed.data
+            b"Incorrect password. Please try again."
+            in failed.data
     )
 
     with client.session_transaction() as browser_session:
@@ -214,7 +147,7 @@ def test_reauthentication_requires_correct_password_and_refreshes_session(
     succeeded = client.post(
         "/reauthenticate?next=/privacy",
         data={
-            "password": "CorrectHorseBatteryStaple123",
+            "password": TEST_PASSWORD,
             "submit": "Submit",
         },
     )
@@ -232,13 +165,11 @@ def test_reauthentication_requires_correct_password_and_refreshes_session(
 # ==================================================
 
 def test_logout_clears_session_and_records_audit(
-    client,
-    user_factory,
-    db_session,
-):
-    user = make_verified_user(
+        client,
         user_factory,
-    )
+        db_session,
+):
+    user = make_verified_user(user_factory)
 
     assert login(
         client,
@@ -254,7 +185,6 @@ def test_logout_clears_session_and_records_audit(
     assert response.location == "/"
 
     with client.session_transaction() as browser_session:
-
         assert "_user_id" not in browser_session
 
         assert "_password_hash_fingerprint" not in browser_session
@@ -270,13 +200,11 @@ def test_logout_clears_session_and_records_audit(
 
 
 def test_logout_does_not_succeed_when_audit_commit_fails(
-    client,
-    user_factory,
-    monkeypatch,
-):
-    user = make_verified_user(
+        client,
         user_factory,
-    )
+        monkeypatch,
+):
+    user = make_verified_user(user_factory)
 
     assert login(
         client,
@@ -297,5 +225,58 @@ def test_logout_does_not_succeed_when_audit_commit_fails(
 
     # The session must remain intact because logout did not complete.
     with client.session_transaction() as browser_session:
-
         assert browser_session.get("_user_id") == str(user.id)
+
+
+def test_session_version_change_invalidates_existing_session(
+        client,
+        user_factory,
+        db_session,
+):
+    user = make_verified_user(user_factory)
+
+    response = login(client, user)
+    assert response.status_code == 303
+
+    original_version = user.session_version
+
+    # Confirm the browser has the original version.
+    with client.session_transaction() as browser_session:
+        assert (
+                browser_session["_session_version"]
+                == original_version
+        )
+
+    # Simulate a security event in another session.
+    db_session.execute(
+        update(User)
+        .where(User.id == user.id)
+        .values(
+            session_version=User.session_version + 1
+        )
+    )
+
+    db_session.commit()
+
+    # Ensure subsequent ORM reads retrieve the database value.
+    db_session.expire_all()
+
+    updated_version = db_session.scalar(
+        select(User.session_version).where(
+            User.id == user.id
+        )
+    )
+
+    assert updated_version == original_version + 1
+
+    # The browser must still hold the old version.
+    with client.session_transaction() as browser_session:
+        assert (
+                browser_session["_session_version"]
+                == original_version
+        )
+
+    # The old authenticated session must no longer work.
+    response = client.get("/student/account")
+
+    assert response.status_code == 302
