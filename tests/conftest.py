@@ -13,7 +13,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 import pytest
 
-from flask import abort, request, session
+from flask import abort, g, request, session
 from flask_login import login_user
 from sqlalchemy.engine import make_url
 
@@ -106,6 +106,14 @@ def app():
             TESTING=True,
             WTF_CSRF_ENABLED=False,
         )
+
+        @flask_app.teardown_request
+        def clear_cached_login_user(_exception=None):
+            """
+            Prevent Flask-Login's cached user from leaking
+            between requests sharing the same test app context.
+            """
+            g.pop("_login_user", None)
 
         # --------------------------------------------------
         # Initialise database
