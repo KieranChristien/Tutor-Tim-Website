@@ -242,10 +242,7 @@ def test_session_version_change_invalidates_existing_session(
 
     # Confirm the browser has the original version.
     with client.session_transaction() as browser_session:
-        assert (
-                browser_session["_session_version"]
-                == original_version
-        )
+        assert browser_session["_session_version"]== original_version
 
     # Simulate a security event in another session.
     db_session.execute(
@@ -271,10 +268,7 @@ def test_session_version_change_invalidates_existing_session(
 
     # The browser must still hold the old version.
     with client.session_transaction() as browser_session:
-        assert (
-                browser_session["_session_version"]
-                == original_version
-        )
+        assert browser_session["_session_version"] == original_version
 
     # The old authenticated session must no longer work.
     response = client.get("/student/account")

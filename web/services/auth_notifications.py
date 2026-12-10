@@ -643,9 +643,11 @@ def handle_auth_email_notification(notification) -> str | None:
 
 def handle_auth_sms_notification(notification) -> str | None:
     """
-    Deliver supported authentication SMS notifications.
+    Reject SMS delivery until a real SMS provider is configured.
 
-    Returns the provider message ID when available.
+    Phone verification is deliberately disabled in application
+    configuration. SMS notifications must not be sent through
+    the email delivery adapter.
     """
 
     if notification.channel != NotificationChannel.SMS:
@@ -653,118 +655,7 @@ def handle_auth_sms_notification(notification) -> str | None:
             "This handler only supports SMS notifications."
         )
 
-    payload = notification.payload or {}
-
-    encrypted_token = payload.get("encrypted_token")
-
-    if not isinstance(encrypted_token, str):
-        raise ValueError(
-            "Authentication notification has no encrypted token."
-        )
-
-    key = current_app.config[
-        "AUTH_NOTIFICATION_FERNET_KEY"
-    ]
-
-    raw_token = Fernet(
-        key.encode("ascii")
-    ).decrypt(
-        encrypted_token.encode("ascii")
-    ).decode("ascii")
-
-    base_url = current_app.config.get("PUBLIC_BASE_URL")
-
-    if not base_url:
-        raise RuntimeError(
-            "PUBLIC_BASE_URL must be configured for SMS delivery."
-        )
-
-    base_url = base_url.rstrip("/")
-
-    if notification.template_key == "auth.password_reset":
-
-        endpoint = (
-                "/password-reset/"
-                + quote(raw_token, safe="")
-        )
-
-        subject = "Reset your Tutor Tim password"
-
-        text_part = (
-            "We received a request to reset your Tutor Tim password.\n\n"
-            "Use the following link to choose a new password:\n\n"
-            f"{base_url}{endpoint}\n\n"
-            "This link expires in 30 minutes and can only be used once.\n\n"
-            "If you did not request this change, you can safely ignore "
-            "this email."
-        )
-
-        html_part = _render_auth_email(
-            eyebrow="Account security",
-            heading="Reset your password",
-            intro=(
-                "We received a request to reset your Tutor Tim password. "
-                "Select the button below to choose a new password."
-            ),
-            button_label="Reset my password",
-            action_url=base_url + endpoint,
-            note="This link expires in 30 minutes and can only be used once.",
-            footer_message=(
-                "If you did not request this change, "
-                "you can safely ignore this email."
-            ),
-        )
-
-    elif notification.template_key == "auth.verify_phone":
-
-        endpoint = (
-                "/verify-phone?"
-                + urlencode({"token": raw_token})
-        )
-
-        subject = "Verify your Tutor Tim phone number"
-
-        text_part = (
-            "Please verify your Tutor Tim phone number.\n\n"
-            f"{base_url}{endpoint}\n\n"
-            "If you did not create this account, ignore this SMS."
-        )
-
-        html_part = _render_auth_email(
-            eyebrow="Email verification",
-            heading="Verify your email address",
-            intro=(
-                "Please confirm that you control this email address "
-                "by selecting the button below."
-            ),
-            button_label="Verify email address",
-            action_url=base_url + endpoint,
-            note=(
-                "Verifying your email helps keep your Tutor Tim account secure."
-            ),
-            footer_message=(
-                "If you did not create this account, "
-                "you can safely ignore this email."
-            ),
-        )
-
-    else:
-        raise ValueError(
-            f"Unsupported authentication notification: "
-            f"{notification.template_key!r}"
-        )
-
-    message_id = send_transactional_email(
-        recipient=notification.recipient,
-        subject=subject,
-        text_part=text_part,
-        html_part=html_part,
+    raise RuntimeError(
+        "SMS delivery is not implemented. Configure an SMS provider "
+        "before queuing SMS notifications."
     )
-
-    # Remove the encrypted recovery token once delivery succeeds.
-    notification.payload = {
-        "purpose": payload.get("purpose"),
-        "delivered": True,
-    }
-
-    return message_id

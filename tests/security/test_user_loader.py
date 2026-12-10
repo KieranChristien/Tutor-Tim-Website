@@ -131,16 +131,47 @@ def test_load_user_rejects_invalid_session_fingerprint(
 ):
     from flask import session
 
-    user = make_auth_user(
-        user_factory,
-    )
+    user = make_auth_user(user_factory)
 
     with app.test_request_context():
-        if stored_fingerprint is not None:
-            session["_password_hash_fingerprint"] = (
-                stored_fingerprint
-            )
+        # Start with a completely valid authentication session.
+        set_valid_loader_session(user)
 
-            session["_session_version"] = user.session_version
+        # Change only the password fingerprint being tested.
+        if stored_fingerprint is not None:
+            session.pop("_password_hash_fingerprint", None)
+        else:
+            session["_password_hash_fingerprint"] = stored_fingerprint
+
+        assert load_user(str(user.id)) is None
+
+
+@pytest.mark.parametrize(
+    "stored_session_version",
+    [
+        None,
+        "1",
+        True,
+        False,
+        0,
+        2,
+    ],
+)
+def test_load_user_rejects_invalid_or_stale_session_version(
+        app,
+        user_factory,
+        stored_session_version,
+):
+    from flask import session
+
+    user = make_auth_user(user_factory)
+
+    with app.test_request_context():
+        set_valid_loader_session(user)
+
+        if stored_session_version is None:
+            session.pop("_session_version", None)
+        else:
+            session["_session_version"] = stored_session_version
 
         assert load_user(str(user.id)) is None

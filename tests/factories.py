@@ -44,7 +44,7 @@ def user_factory(db_session):
             email=(
                 email
                 if email is not None
-                else f"user{number}@example.test"
+                else f"user{number}@example.com"
             ),
             phone_number=phone_number,
             password_hash="test-password-hash",

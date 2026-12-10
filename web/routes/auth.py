@@ -146,16 +146,12 @@ def load_user(user_id: str) -> User | None:
 
     user = db.session.get(User, user_id)
 
-    if user is None:
-        return None
-
-    if not user.is_active:
-        return None
-
-    if user.deleted_at is not None:
-        return None
-
-    if user.anonymized_at is not None:
+    if (
+            user is None
+            or not user.is_active
+            or user.deleted_at is not None
+            or user.anonymized_at is not None
+    ):
         return None
 
     has_verified_identifier = (
@@ -198,7 +194,7 @@ def load_user(user_id: str) -> User | None:
     )
 
     if (
-            not isinstance(stored_session_version, int)
+            type(stored_session_version) is not int
             or stored_session_version != user.session_version
     ):
         return None
@@ -347,7 +343,9 @@ def register():
     override_defaults=False,
 )
 def login():
+
     g.login_failed = False
+
     form = LoginForm()
 
     if form.validate_on_submit():
