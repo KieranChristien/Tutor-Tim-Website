@@ -774,14 +774,25 @@ def change_password():
         )
 
         # --------------------------------------------------
-        # Queue security notification.
+        # Issue a recovery token and queue security notification.
         # --------------------------------------------------
 
         if notification_destination is not None:
+
+            recovery_token = issue_auth_token(
+                user=user,
+                purpose=AuthTokenPurpose.RESET_PASSWORD,
+                destination=notification_destination,
+                expires_in=current_app.config[
+                    "AUTH_TOKEN_TTLS"
+                ][AuthTokenPurpose.RESET_PASSWORD.value],
+            )
+
             queue_password_changed_notification(
                 user=user,
                 destination=notification_destination,
                 changed_at=now,
+                raw_token=recovery_token,
             )
 
         # --------------------------------------------------

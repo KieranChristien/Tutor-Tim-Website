@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from tests.support.authentication import login, login_as
 from tests.support.users import TEST_PASSWORD, make_verified_user
 
@@ -7,7 +9,6 @@ from web.models.auth import AuthTokenPurpose, AuthToken
 from web.models.notification import AuthNotificationTemplate, Notification
 from web.security.passwords import verify_password_hash
 from web.services.auth_tokens import issue_auth_token
-
 
 NEW_PASSWORD = "NewSecurePassword456"
 
@@ -73,11 +74,21 @@ def test_password_change_rejects_incorrect_current_password(
     notification = db_session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
+            Notification.template_key ==
+            AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
         ),
     )
 
     assert notification is None
+
+    recovery_token = db_session.scalar(
+        db.select(AuthToken).where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
+        ),
+    )
+
+    assert recovery_token is None
 
     audit_event = db_session.scalar(
         db.select(AuditLog).where(
@@ -114,11 +125,21 @@ def test_password_change_rejects_mismatched_password_confirmation(
     notification = db_session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
+            Notification.template_key ==
+            AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
         ),
     )
 
     assert notification is None
+
+    recovery_token = db_session.scalar(
+        db.select(AuthToken).where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
+        ),
+    )
+
+    assert recovery_token is None
 
 
 def test_successful_password_change_queues_security_notification(
@@ -148,7 +169,8 @@ def test_successful_password_change_queues_security_notification(
     notification = db_session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
+            Notification.template_key ==
+            AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
         ),
     )
 
@@ -158,7 +180,33 @@ def test_successful_password_change_queues_security_notification(
 
     assert notification.payload["changed_at"]
 
-    assert "encrypted_token" not in notification.payload
+    assert notification.payload["purpose"] == (
+        AuthTokenPurpose.RESET_PASSWORD.value
+    )
+
+    assert "encrypted_token" in notification.payload
+
+    recovery_token = db_session.scalar(
+        db.select(AuthToken).where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
+        ),
+    )
+
+    assert recovery_token is not None
+
+    assert recovery_token.destination == user.email
+
+    assert recovery_token.used_at is None
+
+    assert recovery_token.revoked_at is None
+
+    assert recovery_token.expires_at > recovery_token.created_at
+
+    assert (
+            recovery_token.expires_at - recovery_token.created_at
+            == timedelta(minutes=30)
+    )
 
     audit_event = db_session.scalar(
         db.select(AuditLog).where(
@@ -195,11 +243,11 @@ def test_password_change_invalidates_other_sessions_and_tokens(
 
     old_session_version = user.session_version
 
-    raw_token = issue_auth_token(
+    issue_auth_token(
         user=user,
         purpose=AuthTokenPurpose.CHANGE_EMAIL,
         destination="new-address@example.com",
-        expires_in=__import__("datetime").timedelta(minutes=30),
+        expires_in=timedelta(minutes=30),
     )
 
     db_session.commit()
@@ -233,3 +281,19 @@ def test_password_change_invalidates_other_sessions_and_tokens(
     assert token is not None
     assert token.revoked_at is not None
     assert token.used_at is None
+
+    # The newly issued password-reset token must remain valid.
+    recovery_token = db_session.scalar(
+        db.select(AuthToken).where(
+            AuthToken.user_id == user.id,
+            AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
+        ),
+    )
+
+    assert recovery_token is not None
+
+    assert recovery_token.destination == user.email
+
+    assert recovery_token.revoked_at is None
+
+    assert recovery_token.used_at is None

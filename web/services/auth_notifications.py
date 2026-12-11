@@ -302,10 +302,11 @@ def queue_password_changed_notification(
     user,
     destination: str,
     changed_at: datetime,
+    raw_token: str,
 ) -> Notification:
     """
-    Queue a security notification after an authenticated
-    password change.
+    Queue an encrypted security notification after an
+    authenticated password change.
     """
 
     if (
@@ -317,13 +318,25 @@ def queue_password_changed_notification(
             "A verified account email address is required.",
         )
 
+    key = current_app.config[
+        "AUTH_NOTIFICATION_FERNET_KEY"
+    ]
+
+    encrypted_token = Fernet(
+        key.encode("ascii"),
+    ).encrypt(
+        raw_token.encode("ascii"),
+    ).decode("ascii")
+
     notification = Notification(
         user_id=user.id,
         channel=NotificationChannel.EMAIL,
         recipient=destination,
         template_key=AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
         payload={
+            "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
             "changed_at": changed_at.isoformat(),
+            "encrypted_token": encrypted_token,
         },
         idempotency_key=(
             f"auth-password-changed-{uuid.uuid4().hex}"
@@ -491,87 +504,6 @@ def handle_auth_email_notification(notification) -> str | None:
 
     payload = notification.payload or {}
 
-    # --------------------------------------------------
-    # Password-change security notification
-    # --------------------------------------------------
-
-    if template == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT:
-
-        base_url = current_app.config.get("PUBLIC_BASE_URL")
-
-        if not base_url:
-            raise RuntimeError(
-                "PUBLIC_BASE_URL must be configured for email delivery.",
-            )
-
-        base_url = base_url.rstrip("/")
-
-        changed_at = payload.get("changed_at")
-
-        if not isinstance(changed_at, str) or not changed_at:
-            raise ValueError(
-                "Password-change notification has no change timestamp.",
-            )
-
-        changed_at_display = (
-            changed_at
-            .replace("T", " ", 1)
-            .replace("+00:00", " UTC")
-        )
-
-        reset_url = f"{base_url}/forgot-password"
-
-        subject = "Your Tutor Tim password was changed"
-
-        text_part = (
-            "Your Tutor Tim account password was changed.\n\n"
-            f"Change recorded at: {changed_at_display}\n\n"
-            "If you made this change, no further action is necessary.\n\n"
-            "If you did not change your password, "
-            "you should secure your account immediately.\n\n"
-            "Use the following link to request a password reset:\n\n"
-            f"{reset_url}\n\n"
-            "You will be asked to verify your email address "
-            "before choosing a new password.\n\n"
-            "Do not share your password or verification links with anyone."
-        )
-
-        html_part = _render_auth_email(
-            eyebrow="Account security",
-            heading="Your password was changed",
-            intro=(
-                "The password associated with your Tutor Tim "
-                "account was successfully changed."
-            ),
-            button_label="Request a password reset",
-            action_url=reset_url,
-            note=(
-                f"Change recorded at: {changed_at_display}. "
-                "If you made this change, no action is necessary."
-            ),
-            footer_message=(
-                "If you did not make this change, use the button "
-                "above to request a password reset using your verified "
-                "email address. Once you have reset your password, "
-                "sign in again."
-            ),
-        )
-
-        message_id = send_transactional_email(
-            recipient=notification.recipient,
-            subject=subject,
-            text_part=text_part,
-            html_part=html_part,
-        )
-
-        # There is no token to retain after delivery.
-        notification.payload = {
-            "delivered": True,
-            "changed_at": changed_at,
-        }
-
-        return message_id
-
     encrypted_token = payload.get("encrypted_token")
 
     if not isinstance(encrypted_token, str):
@@ -599,7 +531,6 @@ def handle_auth_email_notification(notification) -> str | None:
     base_url = base_url.rstrip("/")
 
     if template == AuthNotificationTemplate.PASSWORD_RESET:
-
         endpoint = (
             "/password-reset/"
             + quote(raw_token, safe="")
@@ -633,7 +564,6 @@ def handle_auth_email_notification(notification) -> str | None:
         )
 
     elif template == AuthNotificationTemplate.EMAIL_VERIFICATION:
-
         endpoint = (
             "/verify-email?"
             + urlencode({"token": raw_token})
@@ -665,9 +595,7 @@ def handle_auth_email_notification(notification) -> str | None:
             ),
         )
 
-
     elif template == AuthNotificationTemplate.EMAIL_CHANGE_CONFIRMATION:
-
         endpoint = (
             "/confirm-email-change?"
             + urlencode({"token": raw_token})
@@ -709,7 +637,6 @@ def handle_auth_email_notification(notification) -> str | None:
         )
 
     elif template == AuthNotificationTemplate.EMAIL_CHANGE_RECOVERY:
-
         endpoint = (
             "/recover-email-change?"
             + urlencode({"token": raw_token})
@@ -749,6 +676,67 @@ def handle_auth_email_notification(notification) -> str | None:
             footer_message=(
                 "Your original email address remains your "
                 "recovery contact. This link expires in 24 hours."
+            ),
+        )
+
+    elif template == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT:
+        if (
+                payload.get("purpose")
+                != AuthTokenPurpose.RESET_PASSWORD.value
+        ):
+            raise ValueError(
+                "Password-change notification has an invalid token purpose.",
+            )
+
+        changed_at = payload.get("changed_at")
+
+        if not isinstance(changed_at, str) or not changed_at:
+            raise ValueError(
+                "Password-change notification has no change timestamp.",
+            )
+
+        changed_at_display = (
+            changed_at
+            .replace("T", " ", 1)
+            .replace("+00:00", " UTC")
+        )
+
+        endpoint = (
+            "/password-reset/"
+            + quote(raw_token, safe="")
+        )
+
+        subject = "Your Tutor Tim password was changed"
+
+        text_part = (
+            "Your Tutor Tim account password was changed.\n\n"
+            f"Change recorded at: {changed_at_display}\n\n"
+            "If you made this change, no further action is necessary.\n\n"
+            "If you did not change your password, "
+            "use the following link to choose a new password:\n\n"
+            f"{base_url}{endpoint}\n\n"
+            "This link expires in 30 minutes and can only be used once.\n\n"
+            "Do not share your password or verification links with anyone."
+        )
+
+        html_part = _render_auth_email(
+            eyebrow="Account security",
+            heading="Your password was changed",
+            intro=(
+                "The password associated with your Tutor Tim "
+                "account was successfully changed."
+            ),
+            button_label="Reset my password",
+            action_url=base_url + endpoint,
+            note=(
+                f"Change recorded at: {changed_at_display}. "
+                "This recovery link expires in 30 minutes "
+                "and can only be used once."
+            ),
+            footer_message=(
+                "If you did not make this change, use the button "
+                "above to choose a new password and secure your account. "
+                "If you made this change, no further action is necessary."
             ),
         )
 
