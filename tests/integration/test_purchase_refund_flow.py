@@ -36,7 +36,10 @@ def test_free_package_claim_is_atomic_and_idempotent(user_factory, package_facto
 
 
 @pytest.mark.integration
-def test_paid_package_purchase_then_confirm_grants_credits(user_factory, package_factory):
+def test_paid_package_purchase_then_confirm_grants_credits(
+    user_factory,
+    package_factory,
+):
     student = user_factory()
     catalog_package = package_factory(price=Decimal("250.00"), lesson_count=5)
     student_package, payment = create_package_purchase(
@@ -78,11 +81,17 @@ def test_full_refund_removes_unused_credits_after_payment_refund(paid_purchase_f
         payment_id=payment.id,
         idempotency_key="integration-remove-credits",
     )
+
     assert student_package.status == StudentPackageStatus.REFUNDED
     assert student_package.credits_remaining == 0
+
     amounts = db.session.scalars(
         select(CreditTransaction.amount).where(
-            CreditTransaction.student_package_id == student_package.id
-        ).order_by(CreditTransaction.id)
+            CreditTransaction.student_package_id == student_package.id,
+        ).order_by(CreditTransaction.id),
     ).all()
-    assert amounts == [student_package.credits_granted, -student_package.credits_granted]
+
+    assert amounts == [
+        student_package.credits_granted,
+        -student_package.credits_granted,
+    ]

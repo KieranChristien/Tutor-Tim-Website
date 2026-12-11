@@ -470,7 +470,7 @@ class CreditTransaction(db.Model):
                     'purchase_package',
                     'grant_free_package'
                 )
-                """
+                """,
             ),
             sqlite_where=text(
                 """
@@ -478,7 +478,7 @@ class CreditTransaction(db.Model):
                     'purchase_package',
                     'grant_free_package'
                 )
-                """
+                """,
             ),
         ),
 
@@ -488,10 +488,10 @@ class CreditTransaction(db.Model):
             "student_package_id",
             unique=True,
             postgresql_where=text(
-                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'"
+                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'",
             ),
             sqlite_where=text(
-                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'"
+                f"transaction_type = '{CreditTransactionType.REFUND_PACKAGE.value}'",
             ),
         ),
     )

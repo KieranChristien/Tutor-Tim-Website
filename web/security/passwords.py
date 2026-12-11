@@ -26,8 +26,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password_hash(
-        password_hash: str | None,
-        password: str,
+    password_hash: str | None,
+    password: str,
 ) -> bool:
     """
     Verify a password.

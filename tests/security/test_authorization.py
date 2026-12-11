@@ -35,7 +35,7 @@ def test_self_or_admin_allows_owner(client, user_factory):
     login_as(client, student)
 
     response = client.get(
-        f"/_test/errors/users/{student.id}"
+        f"/_test/errors/users/{student.id}",
     )
 
     assert response.status_code == 200
@@ -48,7 +48,7 @@ def test_self_or_admin_rejects_other_user(client, user_factory):
     login_as(client, student)
 
     response = client.get(
-        f"/_test/errors/users/{another_student.id}"
+        f"/_test/errors/users/{another_student.id}",
     )
 
     assert response.status_code == 403
@@ -62,7 +62,7 @@ def test_self_or_admin_allows_admin(client, user_factory):
     login_as(client, admin)
 
     response = client.get(
-        f"/_test/errors/users/{student.id}"
+        f"/_test/errors/users/{student.id}",
     )
 
     assert response.status_code == 200
@@ -113,7 +113,7 @@ def test_fresh_self_or_admin_allows_owner(client, user_factory):
     login_as(client, student)
 
     response = client.get(
-        f"/_test/errors/fresh-users/{student.id}"
+        f"/_test/errors/fresh-users/{student.id}",
     )
 
     assert response.status_code == 200
@@ -126,7 +126,7 @@ def test_fresh_self_or_admin_rejects_other_user(client, user_factory):
     login_as(client, student)
 
     response = client.get(
-        f"/_test/errors/fresh-users/{another_student.id}"
+        f"/_test/errors/fresh-users/{another_student.id}",
     )
 
     assert response.status_code == 403
@@ -139,22 +139,22 @@ def test_fresh_self_or_admin_allows_admin(client, user_factory):
     login_as(client, admin)
 
     response = client.get(
-        f"/_test/errors/fresh-users/{student.id}"
+        f"/_test/errors/fresh-users/{student.id}",
     )
 
     assert response.status_code == 200
 
 
 def test_fresh_self_or_admin_requires_reauthentication(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     student = make_verified_user(user_factory, role=UserRole.STUDENT)
 
     login_as(client, student, fresh=False)
 
     response = client.get(
-        f"/_test/errors/fresh-users/{student.id}"
+        f"/_test/errors/fresh-users/{student.id}",
     )
 
     assert response.status_code == 302

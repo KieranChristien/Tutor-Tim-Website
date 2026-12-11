@@ -15,31 +15,38 @@ from web.forms.helpers.types import AutocompletePart
 # STRING VALIDATION
 # ------------------------------------------------------------------------------------------------------
 def string_validators(
-        min_len: int | None = None,
-        max_len: int | None = None,
-        required: bool = False,
-        required_message: str | None = None,
+    min_len: int | None = None,
+    max_len: int | None = None,
+    required: bool = False,
+    required_message: str | None = None,
 ) -> list:
     validate_length_bounds(min_len, max_len)
 
-    validators: list = required_validators(DataRequired, required_message) if required else [Optional()]
+    validators: list = required_validators(
+        DataRequired,
+        required_message,
+    ) if required else [Optional()]
 
     if min_len is not None:
-        validators.append(Length(min=min_len, message=f"Please use at least {min_len} characters."))
+        validators.append(
+            Length(min=min_len, message=f"Please use at least {min_len} characters."),
+        )
 
     if max_len is not None:
-        validators.append(Length(max=max_len, message=f"Please use {max_len} characters or fewer."))
+        validators.append(
+            Length(max=max_len, message=f"Please use {max_len} characters or fewer."),
+        )
 
     return validators
 
 
 def string_render_kw(
-        min_len: int | None = None,
-        max_len: int | None = None,
-        required: bool = False,
-        required_message: str | None = None,
-        autocomplete: Sequence[AutocompletePart] | Literal["on", "off"] | None = None,
-        placeholder: str | None = None,
+    min_len: int | None = None,
+    max_len: int | None = None,
+    required: bool = False,
+    required_message: str | None = None,
+    autocomplete: Sequence[AutocompletePart] | Literal["on", "off"] | None = None,
+    placeholder: str | None = None,
 ) -> dict:
     validate_length_bounds(min_len, max_len)
 

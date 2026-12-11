@@ -13,10 +13,7 @@ from web.models.package import (
 )
 from web.models.user import UserRole
 from web.services.credit import (
-    CreditBalanceInvariantError,
-    DuplicateCreditOperationError,
     IdempotencyKeyReuseError,
-    InsufficientCreditsError,
     PackageNotAvailableError,
     apply_credit_change,
 )
@@ -37,8 +34,8 @@ def test_free_credit_grant_creates_ledger_transaction(user_factory, package_fact
     student_package = _free_active_package(student, package)
     transaction = db.session.scalar(
         select(CreditTransaction).where(
-            CreditTransaction.student_package_id == student_package.id
-        )
+            CreditTransaction.student_package_id == student_package.id,
+        ),
     )
     assert transaction.amount == 3
     assert transaction.transaction_type == CreditTransactionType.GRANT_FREE_PACKAGE
@@ -46,7 +43,12 @@ def test_free_credit_grant_creates_ledger_transaction(user_factory, package_fact
     assert student_package.status == StudentPackageStatus.ACTIVE
 
 
-def test_booking_consumes_one_credit(user_factory, package_factory, lesson_type_factory, lesson_factory):
+def test_booking_consumes_one_credit(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+    lesson_factory,
+):
     student = user_factory()
     lesson_type = lesson_type_factory()
     package = package_factory(lesson_type=lesson_type, price=0, lesson_count=2)
@@ -69,7 +71,7 @@ def test_booking_consumes_one_credit(user_factory, package_factory, lesson_type_
 
 
 def test_duplicate_booking_key_returns_existing_transaction(
-        user_factory, package_factory, lesson_type_factory, lesson_factory
+    user_factory, package_factory, lesson_type_factory, lesson_factory,
 ):
     student = user_factory()
     lesson_type = lesson_type_factory()
@@ -93,7 +95,7 @@ def test_duplicate_booking_key_returns_existing_transaction(
 
 
 def test_idempotency_key_reuse_for_different_operation_is_rejected(
-        user_factory, package_factory, lesson_type_factory, lesson_factory
+    user_factory, package_factory, lesson_type_factory, lesson_factory,
 ):
     student = user_factory()
     lesson_type = lesson_type_factory()
@@ -120,7 +122,7 @@ def test_idempotency_key_reuse_for_different_operation_is_rejected(
 
 
 def test_booking_rejects_lesson_for_different_student(
-        user_factory, package_factory, lesson_type_factory, lesson_factory
+    user_factory, package_factory, lesson_type_factory, lesson_factory,
 ):
     student = user_factory()
     other_student = user_factory()
@@ -142,7 +144,7 @@ def test_booking_rejects_lesson_for_different_student(
 
 
 def test_eligible_cancelled_lesson_restores_one_credit(
-        user_factory, package_factory, lesson_type_factory, lesson_factory
+    user_factory, package_factory, lesson_type_factory, lesson_factory,
 ):
     student = user_factory()
     lesson_type = lesson_type_factory()
@@ -175,7 +177,7 @@ def test_eligible_cancelled_lesson_restores_one_credit(
 
 
 def test_ineligible_cancellation_cannot_restore_credit(
-        user_factory, package_factory, lesson_type_factory, lesson_factory
+    user_factory, package_factory, lesson_type_factory, lesson_factory,
 ):
     student = user_factory()
     lesson_type = lesson_type_factory()
@@ -219,7 +221,7 @@ def test_manual_adjustment_requires_admin(user_factory, package_factory):
 
 
 def test_admin_manual_positive_adjustment_increases_granted_and_remaining(
-        user_factory, package_factory
+    user_factory, package_factory,
 ):
     student = user_factory()
     admin = user_factory(role=UserRole.ADMIN)
@@ -238,7 +240,7 @@ def test_admin_manual_positive_adjustment_increases_granted_and_remaining(
 
 @pytest.mark.parametrize("amount", [0, True, 1.5])
 def test_credit_change_rejects_zero_boolean_and_non_integer_amount(
-        user_factory, package_factory, amount
+    user_factory, package_factory, amount,
 ):
     student = user_factory()
     package = package_factory(price=0)
@@ -253,7 +255,7 @@ def test_credit_change_rejects_zero_boolean_and_non_integer_amount(
 
 
 def test_credit_change_rejects_overlong_idempotency_key(
-        user_factory, package_factory
+    user_factory, package_factory,
 ):
     student = user_factory()
     package = package_factory(price=0)
@@ -277,7 +279,8 @@ def test_cached_balance_is_reconciled_from_ledger(user_factory, package_factory)
     apply_credit_change(
         student_package.id, amount=3,
         transaction_type=CreditTransactionType.GRANT_FREE_PACKAGE,
-        idempotency_key=f"free-package-grant:{__import__('hashlib').sha256(f'free-claim-for-{student.id}-{package.id}'.encode()).hexdigest()}",
+        idempotency_key=f"free-package-grant:"
+                        f"{__import__('hashlib').sha256(f'free-claim-for-{student.id}-{package.id}'.encode()).hexdigest()}",
         description="Free package credits granted.",
         source=CreditTransactionSource.STUDENT,
         created_by_id=student.id,
@@ -286,7 +289,7 @@ def test_cached_balance_is_reconciled_from_ledger(user_factory, package_factory)
 
 
 def test_credit_service_does_not_commit_caller_transaction(
-        user_factory, package_factory
+    user_factory, package_factory,
 ):
     student = user_factory()
     package = package_factory(price=0)

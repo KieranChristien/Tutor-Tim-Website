@@ -31,7 +31,7 @@ def test_generate_auth_token_returns_raw_token_and_sha256_hash():
 
     assert raw_token
     assert token_hash == hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
     assert token_hash != raw_token
 
@@ -118,8 +118,8 @@ def test_verify_user_password_rejects_missing_user():
     ["inactive", "deleted", "anonymized"],
 )
 def test_verify_user_password_rejects_ineligible_account(
-        user_factory,
-        account_state,
+    user_factory,
+    account_state,
 ):
     user = user_factory()
     user.password_hash = hash_password(TEST_PASSWORD)

@@ -45,7 +45,7 @@ def account():
         render_template(
             "admin/account.html",
             form=form,
-        )
+        ),
     )
 
     response.headers["Cache-Control"] = "no-store, private"

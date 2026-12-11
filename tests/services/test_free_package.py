@@ -21,7 +21,7 @@ from web.services.free_package import (
 
 
 def test_free_claim_grants_credits_and_creates_outbox_event(
-        user_factory, package_factory
+    user_factory, package_factory,
 ):
     student = user_factory()
     package = package_factory(price=Decimal("0.00"), lesson_count=4)
@@ -37,12 +37,14 @@ def test_free_claim_grants_credits_and_creates_outbox_event(
     assert claimed.credits_remaining == 4
     transaction = db.session.scalar(
         select(CreditTransaction).where(
-            CreditTransaction.student_package_id == claimed.id
-        )
+            CreditTransaction.student_package_id == claimed.id,
+        ),
     )
     assert transaction.transaction_type == CreditTransactionType.GRANT_FREE_PACKAGE
     assert transaction.amount == 4
-    assert transaction.idempotency_key == _free_package_grant_idempotency_key("free-claim-1")
+    assert transaction.idempotency_key == _free_package_grant_idempotency_key(
+        "free-claim-1",
+    )
     event = db.session.scalar(select(OutboxEvent))
     assert event.event_type == "student_package.free_claimed"
     assert db.session.scalar(select(func.count()).select_from(StudentPackage)) == 1
@@ -52,10 +54,10 @@ def test_identical_free_claim_is_idempotent(user_factory, package_factory):
     student = user_factory()
     package = package_factory(price=Decimal("0.00"))
     first = claim_free_package(
-        student_id=student.id, package_id=package.id, idempotency_key="claim-again"
+        student_id=student.id, package_id=package.id, idempotency_key="claim-again",
     )
     second = claim_free_package(
-        student_id=student.id, package_id=package.id, idempotency_key="claim-again"
+        student_id=student.id, package_id=package.id, idempotency_key="claim-again",
     )
     assert first.id == second.id
     assert db.session.scalar(select(func.count()).select_from(StudentPackage)) == 1
@@ -68,12 +70,12 @@ def test_120_character_claim_key_is_supported(user_factory, package_factory):
     package = package_factory(price=Decimal("0.00"))
     key = "k" * 120
     claimed = claim_free_package(
-        student_id=student.id, package_id=package.id, idempotency_key=key
+        student_id=student.id, package_id=package.id, idempotency_key=key,
     )
     transaction = db.session.scalar(
         select(CreditTransaction).where(
-            CreditTransaction.student_package_id == claimed.id
-        )
+            CreditTransaction.student_package_id == claimed.id,
+        ),
     )
     assert len(claimed.acquisition_idempotency_key) == 120
     assert len(transaction.idempotency_key) == 83
@@ -85,11 +87,13 @@ def test_reused_claim_key_for_another_package_conflicts(user_factory, package_fa
     first_package = package_factory(price=Decimal("0.00"))
     second_package = package_factory(price=Decimal("0.00"))
     claim_free_package(
-        student_id=student.id, package_id=first_package.id, idempotency_key="reused"
+        student_id=student.id, package_id=first_package.id, idempotency_key="reused",
     )
     with pytest.raises(FreePackageConflictError):
         claim_free_package(
-            student_id=student.id, package_id=second_package.id, idempotency_key="reused"
+            student_id=student.id,
+            package_id=second_package.id,
+            idempotency_key="reused",
         )
 
 
@@ -98,11 +102,11 @@ def test_reused_claim_key_for_another_student_conflicts(user_factory, package_fa
     student_two = user_factory()
     package = package_factory(price=Decimal("0.00"))
     claim_free_package(
-        student_id=student_one.id, package_id=package.id, idempotency_key="reused"
+        student_id=student_one.id, package_id=package.id, idempotency_key="reused",
     )
     with pytest.raises(FreePackageConflictError):
         claim_free_package(
-            student_id=student_two.id, package_id=package.id, idempotency_key="reused"
+            student_id=student_two.id, package_id=package.id, idempotency_key="reused",
         )
 
 
@@ -111,7 +115,7 @@ def test_free_claim_rejects_paid_package(user_factory, package_factory):
     package = package_factory(price=Decimal("1.00"))
     with pytest.raises(FreePackageError, match="zero-priced"):
         claim_free_package(
-            student_id=student.id, package_id=package.id, idempotency_key="paid"
+            student_id=student.id, package_id=package.id, idempotency_key="paid",
         )
 
 
@@ -120,7 +124,7 @@ def test_free_claim_rejects_inactive_package(user_factory, package_factory):
     package = package_factory(price=Decimal("0.00"), is_active=False)
     with pytest.raises(FreePackageError):
         claim_free_package(
-            student_id=student.id, package_id=package.id, idempotency_key="inactive"
+            student_id=student.id, package_id=package.id, idempotency_key="inactive",
         )
 
 
@@ -129,7 +133,7 @@ def test_free_claim_rejects_admin(user_factory, package_factory):
     package = package_factory(price=Decimal("0.00"))
     with pytest.raises(FreePackageError, match="Only a student"):
         claim_free_package(
-            student_id=admin.id, package_id=package.id, idempotency_key="admin"
+            student_id=admin.id, package_id=package.id, idempotency_key="admin",
         )
 
 
@@ -138,7 +142,9 @@ def test_free_claim_rejects_inactive_student(user_factory, package_factory):
     package = package_factory(price=Decimal("0.00"))
     with pytest.raises(FreePackageError, match="inactive"):
         claim_free_package(
-            student_id=student.id, package_id=package.id, idempotency_key="inactive-user"
+            student_id=student.id,
+            package_id=package.id,
+            idempotency_key="inactive-user",
         )
 
 
@@ -147,7 +153,11 @@ def test_free_claim_rejects_invalid_idempotency_key(user_factory, package_factor
     student = user_factory()
     package = package_factory(price=Decimal("0.00"))
     with pytest.raises(ValueError):
-        claim_free_package(student_id=student.id, package_id=package.id, idempotency_key=key)
+        claim_free_package(
+            student_id=student.id,
+            package_id=package.id,
+            idempotency_key=key,
+        )
 
 
 def test_grant_key_is_deterministic_and_namespaced():

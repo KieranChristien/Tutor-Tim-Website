@@ -62,7 +62,7 @@ class AuthToken(db.Model):
             "purpose",
             unique=True,
             postgresql_where=text(
-                "used_at IS NULL AND revoked_at IS NULL"
+                "used_at IS NULL AND revoked_at IS NULL",
             ),
         ),
     )

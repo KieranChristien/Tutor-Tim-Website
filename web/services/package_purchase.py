@@ -33,12 +33,12 @@ class PackagePurchaseConflictError(PackagePurchaseError):
 
 
 def create_package_purchase(
-        *,
-        student_id: int,
-        package_id: int,
-        provider: PaymentProvider | str,
-        method: PaymentMethod | str,
-        idempotency_key: str,
+    *,
+    student_id: int,
+    package_id: int,
+    provider: PaymentProvider | str,
+    method: PaymentMethod | str,
+    idempotency_key: str,
 ) -> tuple[StudentPackage, Payment]:
     """
     Create a pending student-package purchase and its payment record.
@@ -78,7 +78,7 @@ def create_package_purchase(
             or len(idempotency_key) > 120
     ):
         raise ValueError(
-            "A non-empty idempotency key of at most 120 characters is required."
+            "A non-empty idempotency key of at most 120 characters is required.",
         )
 
     try:
@@ -93,7 +93,7 @@ def create_package_purchase(
         select(User)
         .where(User.id == student_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if student is None or not student.is_active:
@@ -105,30 +105,30 @@ def create_package_purchase(
     # Check the idempotency key before creating another StudentPackage.
     existing_payment = db.session.scalar(
         select(Payment).where(
-            Payment.idempotency_key == idempotency_key
-        )
+            Payment.idempotency_key == idempotency_key,
+        ),
     )
 
     if existing_payment is not None:
         existing_package = db.session.scalar(
             select(StudentPackage).where(
-                StudentPackage.id == existing_payment.student_package_id
-            )
+                StudentPackage.id == existing_payment.student_package_id,
+            ),
         )
 
         if existing_package is None:
             raise PackagePurchaseConflictError(
-                "The existing payment has no associated student package."
+                "The existing payment has no associated student package.",
             )
 
         if existing_package.student_id != student_id:
             raise PackagePurchaseConflictError(
-                "This idempotency key belongs to another student."
+                "This idempotency key belongs to another student.",
             )
 
         if existing_package.package_id != package_id:
             raise PackagePurchaseConflictError(
-                "This idempotency key belongs to another package."
+                "This idempotency key belongs to another package.",
             )
 
         if (
@@ -136,7 +136,7 @@ def create_package_purchase(
                 or existing_payment.method != method
         ):
             raise PackagePurchaseConflictError(
-                "This idempotency key belongs to a different payment method."
+                "This idempotency key belongs to a different payment method.",
             )
 
         return existing_package, existing_payment
@@ -147,22 +147,22 @@ def create_package_purchase(
         select(Package)
         .where(Package.id == package_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if package is None or not package.is_active:
         raise PackageUnavailableError(
-            "The selected package does not exist or is not available."
+            "The selected package does not exist or is not available.",
         )
 
     if package.lesson_count <= 0:
         raise PackageUnavailableError(
-            "The selected package does not grant any lessons."
+            "The selected package does not grant any lessons.",
         )
 
     if package.price <= Decimal("0.00"):
         raise PackageUnavailableError(
-            "A zero-priced package must use the free-package claim flow."
+            "A zero-priced package must use the free-package claim flow.",
         )
 
     if (
@@ -171,7 +171,7 @@ def create_package_purchase(
             or package.currency != package.currency.upper()
     ):
         raise PackageUnavailableError(
-            "The package has an invalid currency configuration."
+            "The package has an invalid currency configuration.",
         )
 
     # Create the package acquisition in a pending state. Credits are not

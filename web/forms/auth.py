@@ -7,7 +7,7 @@ from wtforms.fields.simple import (
     EmailField,
     PasswordField,
     StringField,
-    SubmitField
+    SubmitField,
 )
 from wtforms.validators import EqualTo
 
@@ -44,7 +44,7 @@ class RegisterForm(FlaskForm):
             required=True,
             required_message="Please enter your name.",
             autocomplete=[
-                "name"
+                "name",
             ],
             placeholder="Please enter your name.",
         ),
@@ -56,12 +56,12 @@ class RegisterForm(FlaskForm):
         validators=email_validators(),
         render_kw=email_render_kw(
             required_message="Please enter your email.",
-            placeholder="example@gmail.com"
+            placeholder="example@gmail.com",
         ),
         filters=[
             lower_string,
             strip_string,
-        ]
+        ],
     )
 
     phone_number = StringField(
@@ -69,7 +69,7 @@ class RegisterForm(FlaskForm):
         validators=phone_validators(),
         render_kw=phone_render_kw(
             required_message="Please enter your phone number.",
-            placeholder="Enter your phone number"
+            placeholder="Enter your phone number",
         ),
         filters=[strip_string],
     )
@@ -92,7 +92,7 @@ class RegisterForm(FlaskForm):
         validators=timezone_validators(required=True),
         render_kw={
             **timezone_render_kw(required=True),
-            'data-timezone-select': "true"
+            'data-timezone-select': "true",
         },
         validate_choice=True,
     )
@@ -100,8 +100,8 @@ class RegisterForm(FlaskForm):
     submit = SubmitField("Submit")
 
     def validate(
-            self,
-            extra_validators: Mapping[str, Sequence[Any]] | None = None,
+        self,
+        extra_validators: Mapping[str, Sequence[Any]] | None = None,
     ) -> bool:
         valid = super().validate(extra_validators)
 
@@ -149,12 +149,12 @@ class LoginForm(FlaskForm):
         validators=email_validators(),
         render_kw=email_render_kw(
             required_message="Please enter your email.",
-            placeholder="example@gmail.com"
+            placeholder="example@gmail.com",
         ),
         filters=[
             lower_string,
             strip_string,
-        ]
+        ],
     )
 
     phone_number = StringField(
@@ -162,7 +162,7 @@ class LoginForm(FlaskForm):
         validators=phone_validators(),
         render_kw=phone_render_kw(
             required_message="Please enter your phone number.",
-            placeholder="Enter your phone number"
+            placeholder="Enter your phone number",
         ),
         filters=[strip_string],
     )
@@ -176,13 +176,16 @@ class LoginForm(FlaskForm):
         render_kw=password_render_kw(
             True,
             "Please enter your password.",
-            True
+            True,
         ),
     )
 
     submit = SubmitField("Submit")
 
-    def validate(self, extra_validators: Mapping[str, Sequence[Any]] | None = None) -> bool:
+    def validate(
+        self,
+        extra_validators: Mapping[str, Sequence[Any]] | None = None,
+    ) -> bool:
         valid = super().validate(extra_validators)
 
         has_email = bool(self.email.data)
@@ -218,7 +221,7 @@ class ReauthenticationForm(FlaskForm):
         render_kw=password_render_kw(
             True,
             "Please enter your password.",
-            True
+            True,
         ),
     )
 

@@ -7,9 +7,9 @@ from sqlalchemy import select
 
 from web import db
 from web.models.package import (
-    Package,
-    CreditTransactionType,
     CreditTransactionSource,
+    CreditTransactionType,
+    Package,
     StudentPackage,
     StudentPackageStatus,
 )
@@ -27,7 +27,7 @@ class FreePackageConflictError(FreePackageError):
 
 
 def _free_package_grant_idempotency_key(
-        acquisition_idempotency_key: str,
+    acquisition_idempotency_key: str,
 ) -> str:
     """
     Derive a stable, namespaced key for the credit-grant operation.
@@ -37,17 +37,17 @@ def _free_package_grant_idempotency_key(
     """
 
     digest = hashlib.sha256(
-        acquisition_idempotency_key.encode("utf-8")
+        acquisition_idempotency_key.encode("utf-8"),
     ).hexdigest()
 
     return f"free-package-grant:{digest}"
 
 
 def claim_free_package(
-        *,
-        student_id: int,
-        package_id: int,
-        idempotency_key: str,
+    *,
+    student_id: int,
+    package_id: int,
+    idempotency_key: str,
 ) -> StudentPackage:
     """
     Claim a free package and grant its credits through the credit ledger.
@@ -85,7 +85,7 @@ def claim_free_package(
 
     if not idempotency_key or len(idempotency_key) > 120:
         raise ValueError(
-            "A valid idempotency key of at most 120 characters is required."
+            "A valid idempotency key of at most 120 characters is required.",
         )
 
     credit_grant_idempotency_key = (
@@ -96,7 +96,7 @@ def claim_free_package(
         select(User)
         .where(User.id == student_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if student is None or not student.is_active:
@@ -109,8 +109,8 @@ def claim_free_package(
     # different package or to claim on behalf of a different student.
     existing = db.session.scalar(
         select(StudentPackage).where(
-            StudentPackage.acquisition_idempotency_key == idempotency_key
-        )
+            StudentPackage.acquisition_idempotency_key == idempotency_key,
+        ),
     )
 
     if existing is not None:
@@ -119,7 +119,7 @@ def claim_free_package(
                 or existing.package_id != package_id
         ):
             raise FreePackageConflictError(
-                "This idempotency key belongs to a different package claim."
+                "This idempotency key belongs to a different package claim.",
             )
 
         return existing
@@ -128,22 +128,22 @@ def claim_free_package(
         select(Package)
         .where(Package.id == package_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if package is None or not package.is_active:
         raise FreePackageError(
-            "The selected package does not exist or is not available."
+            "The selected package does not exist or is not available.",
         )
 
     if package.price != Decimal("0.00"):
         raise FreePackageError(
-            "Only a zero-priced package can be claimed as a free package."
+            "Only a zero-priced package can be claimed as a free package.",
         )
 
     if package.lesson_count <= 0:
         raise FreePackageError(
-            "The free package must grant at least one credit."
+            "The free package must grant at least one credit.",
         )
 
     student_package = StudentPackage(

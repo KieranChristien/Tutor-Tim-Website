@@ -16,16 +16,16 @@ class InvalidAuthTokenError(Exception):
 
 def _hash_token(raw_token: str) -> str:
     return hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
 
 
 def issue_auth_token(
-        *,
-        user: User,
-        purpose: AuthTokenPurpose,
-        destination: str | None,
-        expires_in: timedelta,
+    *,
+    user: User,
+    purpose: AuthTokenPurpose,
+    destination: str | None,
+    expires_in: timedelta,
 ) -> str:
     """
     Create a new single-use authentication token.
@@ -43,7 +43,7 @@ def issue_auth_token(
     db.session.execute(
         select(User.id)
         .where(User.id == user.id)
-        .with_for_update()
+        .with_for_update(),
     ).scalar_one()
 
     # Revoke previous outstanding tokens for this purpose.
@@ -55,7 +55,7 @@ def issue_auth_token(
             AuthToken.used_at.is_(None),
             AuthToken.revoked_at.is_(None),
         )
-        .values(revoked_at=now)
+        .values(revoked_at=now),
     )
 
     raw_token = secrets.token_urlsafe(32)
@@ -76,9 +76,9 @@ def issue_auth_token(
 
 
 def consume_auth_token(
-        *,
-        raw_token: str,
-        purpose: AuthTokenPurpose,
+    *,
+    raw_token: str,
+    purpose: AuthTokenPurpose,
 ) -> tuple[AuthToken, User]:
     """
     Validate and consume an authentication token.
@@ -98,7 +98,7 @@ def consume_auth_token(
     # Obtain the user ID without taking a token-row lock first.
     reference = db.session.execute(
         select(AuthToken.id, AuthToken.user_id)
-        .where(AuthToken.token_hash == token_hash)
+        .where(AuthToken.token_hash == token_hash),
     ).one_or_none()
 
     if reference is None:
@@ -110,7 +110,7 @@ def consume_auth_token(
         select(User)
         .where(User.id == reference.user_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     ).scalar_one_or_none()
 
     if user is None:
@@ -120,7 +120,7 @@ def consume_auth_token(
         select(AuthToken)
         .where(AuthToken.id == reference.id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     ).scalar_one_or_none()
 
     if token is None:
@@ -144,9 +144,9 @@ def consume_auth_token(
 
 
 def inspect_auth_token(
-        *,
-        raw_token: str,
-        purpose: AuthTokenPurpose,
+    *,
+    raw_token: str,
+    purpose: AuthTokenPurpose,
 ) -> AuthToken | None:
     """Check a token without consuming it."""
 
@@ -167,5 +167,5 @@ def inspect_auth_token(
             AuthToken.used_at.is_(None),
             AuthToken.revoked_at.is_(None),
             AuthToken.expires_at > now,
-        )
+        ),
     )

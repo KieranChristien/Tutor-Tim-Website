@@ -23,8 +23,10 @@ from web import db
 if TYPE_CHECKING:
     from web.models.lesson import Lesson
 
+
 class CalendarProvider(StrEnum):
     GOOGLE = "google"
+
 
 class CalendarConnection(db.Model):
     __tablename__ = "calendar_connections"

@@ -96,7 +96,9 @@ def self_or_user_role_required(*allowed_roles: UserRole, fresh: bool = False):
                     "missing user_id route parameter. endpoint=%s",
                     request.endpoint or func.__name__,
                 )
-                raise RuntimeError("self_or_user_role_required requires a user_id route parameter.")
+                raise RuntimeError(
+                    "self_or_user_role_required requires a user_id route parameter.",
+                )
 
             if current_user.id != user_id and current_user.role not in allowed_roles:
                 current_app.logger.warning(

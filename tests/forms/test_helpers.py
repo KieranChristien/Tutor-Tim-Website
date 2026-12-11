@@ -18,10 +18,13 @@ from web.forms.helpers.contact import (
 )
 from web.forms.helpers.files import file_render_kw, file_validators
 from web.forms.helpers.numbers import range_render_kw, range_validators
-from web.forms.helpers.passwords import password_render_kw, password_validators
-from web.forms.helpers.strings import string_render_kw, string_validators
+from web.forms.helpers.passwords import password_render_kw
+from web.forms.helpers.strings import string_render_kw
 from web.forms.helpers.types import section_token
-from web.forms.helpers.urls import url_render_kw, url_validators, validate_image_url_scheme
+from web.forms.helpers.urls import (
+    url_render_kw,
+    validate_image_url_scheme,
+)
 
 
 def test_strip_string_only_strips_strings():
@@ -120,11 +123,25 @@ def test_phone_validation_rejects_impossible_number():
 
 def test_url_helpers_and_image_scheme_validation():
     attrs = url_render_kw(max_len=100, required=True)
+
     assert attrs["type"] == "url"
     assert attrs["maxlength"] == 100
-    validate_image_url_scheme(None, SimpleNamespace(data="https://example.test/image.png"))
-    validate_image_url_scheme(None, SimpleNamespace(data="http://example.test/image.png"))
-    for unsafe in ("javascript:alert(1)", "file:///etc/passwd", "data:image/png;base64,abc"):
+
+    validate_image_url_scheme(
+        None,
+        SimpleNamespace(data="https://example.test/image.png"),
+    )
+
+    validate_image_url_scheme(
+        None,
+        SimpleNamespace(data="http://example.test/image.png"),
+    )
+
+    for unsafe in (
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "data:image/png;base64,abc",
+    ):
         with pytest.raises(ValidationError):
             validate_image_url_scheme(None, SimpleNamespace(data=unsafe))
 

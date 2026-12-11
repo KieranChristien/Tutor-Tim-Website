@@ -13,14 +13,14 @@ class OutboxEventConflictError(Exception):
 
 
 def enqueue_outbox_event(
-        event_type: str,
-        payload: dict[str, Any],
-        *,
-        event_key: str,
-        aggregate_type: str,
-        aggregate_id: int | str,
-        max_attempts: int = 12,
-        schema_version: int = 1,
+    event_type: str,
+    payload: dict[str, Any],
+    *,
+    event_key: str,
+    aggregate_type: str,
+    aggregate_id: int | str,
+    max_attempts: int = 12,
+    schema_version: int = 1,
 ) -> OutboxEvent:
     """
     Insert an idempotent outbox event.
@@ -71,21 +71,21 @@ def enqueue_outbox_event(
     existing = db.session.scalar(
         select(OutboxEvent)
         .where(OutboxEvent.event_key == event_key)
-        .with_for_update()
+        .with_for_update(),
     )
 
     if existing is not None:
         same_event = (
-                existing.event_type == event_type
-                and existing.payload == payload
-                and existing.aggregate_type == aggregate_type
-                and existing.aggregate_id == aggregate_id
-                and existing.schema_version == schema_version
+            existing.event_type == event_type
+            and existing.payload == payload
+            and existing.aggregate_type == aggregate_type
+            and existing.aggregate_id == aggregate_id
+            and existing.schema_version == schema_version
         )
 
         if not same_event:
             raise OutboxEventConflictError(
-                "The event key is already associated with a different event."
+                "The event key is already associated with a different event.",
             )
 
         return existing

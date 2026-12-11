@@ -8,13 +8,13 @@ TEST_PASSWORD = "CorrectHorseBatteryStaple123"
 
 
 def make_auth_user(
-        user_factory,
-        *,
-        email: str | None = None,
-        password=TEST_PASSWORD,
-        verified=True,
-        is_active=True,
-        **kwargs,
+    user_factory,
+    *,
+    email: str | None = None,
+    password=TEST_PASSWORD,
+    verified=True,
+    is_active=True,
+    **kwargs,
 ):
     """
     Create a test account with configurable authentication state.
@@ -40,12 +40,12 @@ def make_auth_user(
 
 
 def make_verified_user(
-        user_factory,
-        *,
-        email: str | None = None,
-        password=TEST_PASSWORD,
-        is_active=True,
-        **kwargs,
+    user_factory,
+    *,
+    email: str | None = None,
+    password=TEST_PASSWORD,
+    is_active=True,
+    **kwargs,
 ):
     """Create an account with a verified email address."""
 

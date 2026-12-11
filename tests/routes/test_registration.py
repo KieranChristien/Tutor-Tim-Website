@@ -11,9 +11,9 @@ from web.models.notification import Notification, NotificationChannel
 
 
 def test_complete_email_registration_and_verification_flow(
-        client,
-        user_factory,
-        app,
+    client,
+    user_factory,
+    app,
 ):
     """Test registration, email verification and subsequent login."""
 
@@ -43,7 +43,7 @@ def test_complete_email_registration_and_verification_flow(
     assert response.status_code == 303
 
     assert response.location.endswith(
-        "/verification-pending"
+        "/verification-pending",
     )
 
     # --------------------------------------------------
@@ -53,7 +53,7 @@ def test_complete_email_registration_and_verification_flow(
     user = db.session.scalar(
         db.select(User).where(
             User.email == email,
-        )
+        ),
     )
 
     assert user is not None
@@ -87,7 +87,7 @@ def test_complete_email_registration_and_verification_flow(
         db.select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -108,7 +108,7 @@ def test_complete_email_registration_and_verification_flow(
         db.select(Notification).where(
             Notification.user_id == user.id,
             Notification.template_key == "auth.verify_email",
-        )
+        ),
     )
 
     assert notification is not None
@@ -130,13 +130,13 @@ def test_complete_email_registration_and_verification_flow(
     )
 
     raw_token = Fernet(
-        app.config["AUTH_NOTIFICATION_FERNET_KEY"].encode("ascii")
+        app.config["AUTH_NOTIFICATION_FERNET_KEY"].encode("ascii"),
     ).decrypt(
-        encrypted_token.encode("ascii")
+        encrypted_token.encode("ascii"),
     ).decode("ascii")
 
     assert token.token_hash == hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
 
     # --------------------------------------------------
@@ -209,7 +209,7 @@ def test_complete_email_registration_and_verification_flow(
         db.select(AuditLog).where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.email.verified",
-        )
+        ),
     )
 
     assert audit_event is not None
@@ -251,7 +251,7 @@ def test_complete_email_registration_and_verification_flow(
         db.select(AuditLog).where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.login.succeeded",
-        )
+        ),
     )
 
     assert login_audit is not None

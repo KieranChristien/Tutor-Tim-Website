@@ -8,7 +8,11 @@ from web.services.queue_leases import claim_outbox_events
 
 @pytest.mark.integration
 @pytest.mark.postgres
-def test_two_workers_cannot_claim_the_same_outbox_event(app, outbox_factory, db_session):
+def test_two_workers_cannot_claim_the_same_outbox_event(
+    app,
+    outbox_factory,
+    db_session,
+):
     event = outbox_factory()
     db_session.commit()
     barrier = Barrier(2)
@@ -31,7 +35,11 @@ def test_two_workers_cannot_claim_the_same_outbox_event(app, outbox_factory, db_
 
 @pytest.mark.integration
 @pytest.mark.postgres
-def test_two_workers_claim_different_rows_without_duplication(app, outbox_factory, db_session):
+def test_two_workers_claim_different_rows_without_duplication(
+    app,
+    outbox_factory,
+    db_session,
+):
     first = outbox_factory()
     second = outbox_factory()
     db_session.commit()

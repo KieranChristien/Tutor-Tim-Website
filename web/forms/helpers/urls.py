@@ -3,7 +3,11 @@ from urllib.parse import urlparse
 from wtforms import ValidationError
 from wtforms.validators import DataRequired, Length, Optional, URL
 
-from web.forms.helpers.common import placeholder_render_kw, required_render_kw, required_validators
+from web.forms.helpers.common import (
+    placeholder_render_kw,
+    required_render_kw,
+    required_validators,
+)
 
 # ------------------------------------------------------------------------------------------------------
 # URL VALIDATION
@@ -29,14 +33,14 @@ def validate_image_url_scheme(_, field) -> None:
             or not parsed.netloc
     ):
         raise ValidationError(
-            "Image URLs must use HTTP or HTTPS."
+            "Image URLs must use HTTP or HTTPS.",
         )
 
 
 def url_validators(
-        max_len: int = URL_MAX_LENGTH,
-        required: bool = False,
-        required_message: str | None = None,
+    max_len: int = URL_MAX_LENGTH,
+    required: bool = False,
+    required_message: str | None = None,
 ) -> list:
     validators: list = (
         required_validators(DataRequired, required_message)
@@ -55,10 +59,10 @@ def url_validators(
 
 
 def url_render_kw(
-        max_len: int = URL_MAX_LENGTH,
-        required: bool = False,
-        required_message: str | None = None,
-        placeholder: str | None = None,
+    max_len: int = URL_MAX_LENGTH,
+    required: bool = False,
+    required_message: str | None = None,
+    placeholder: str | None = None,
 ) -> dict:
     render_kw = (
         required_render_kw(required_message)

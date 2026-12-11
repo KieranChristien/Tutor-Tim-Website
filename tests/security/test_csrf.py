@@ -7,10 +7,10 @@ from web.models.user import UserRole
 # --------------------------------------------------
 
 def test_logout_rejects_post_without_csrf_token(
-        client,
-        app,
-        monkeypatch,
-        user_factory,
+    client,
+    app,
+    monkeypatch,
+    user_factory,
 ):
     student = user_factory(
         role=UserRole.STUDENT,

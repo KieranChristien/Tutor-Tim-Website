@@ -16,10 +16,10 @@ from web.security.rate_limits import (
 # ==================================================
 
 def get_identifier_fingerprint(
-        app,
-        *,
-        data,
-        ip_address="198.51.100.10",
+    app,
+    *,
+    data,
+    ip_address="198.51.100.10",
 ):
     """
     Generate a fingerprint inside a simulated login request.
@@ -41,7 +41,7 @@ def get_identifier_fingerprint(
 # ==================================================
 
 def test_email_fingerprint_normalises_case_and_whitespace(
-        app,
+    app,
 ):
     first = get_identifier_fingerprint(
         app,
@@ -63,7 +63,7 @@ def test_email_fingerprint_normalises_case_and_whitespace(
 
 
 def test_email_fingerprint_does_not_expose_email_address(
-        app,
+    app,
 ):
     email = "student@example.com"
 
@@ -81,7 +81,7 @@ def test_email_fingerprint_does_not_expose_email_address(
 
 
 def test_email_and_phone_generate_different_fingerprints(
-        app,
+    app,
 ):
     email_fingerprint = get_identifier_fingerprint(
         app,
@@ -103,7 +103,7 @@ def test_email_and_phone_generate_different_fingerprints(
 
 
 def test_different_email_addresses_generate_different_fingerprints(
-        app,
+    app,
 ):
     first = get_identifier_fingerprint(
         app,
@@ -129,7 +129,7 @@ def test_different_email_addresses_generate_different_fingerprints(
 # ==================================================
 
 def test_login_pair_key_contains_ip_and_fingerprint(
-        app,
+    app,
 ):
     ip_address = "198.51.100.20"
 
@@ -149,7 +149,7 @@ def test_login_pair_key_contains_ip_and_fingerprint(
         fingerprint = identifier_fingerprint()
 
     assert key.startswith(
-        f"login:{ip_address}:"
+        f"login:{ip_address}:",
     )
 
     assert fingerprint in key
@@ -158,7 +158,7 @@ def test_login_pair_key_contains_ip_and_fingerprint(
 
 
 def test_login_pair_key_changes_for_different_ip_addresses(
-        app,
+    app,
 ):
     data = {
         "email": "student@example.com",
@@ -193,7 +193,7 @@ def test_login_pair_key_changes_for_different_ip_addresses(
 # ==================================================
 
 def test_authenticated_user_key_uses_ip_when_unauthenticated(
-        app,
+    app,
 ):
     ip_address = "198.51.100.30"
 
@@ -209,8 +209,8 @@ def test_authenticated_user_key_uses_ip_when_unauthenticated(
 
 
 def test_authenticated_user_key_uses_user_id_when_authenticated(
-        app,
-        user_factory,
+    app,
+    user_factory,
 ):
     user = user_factory()
 
@@ -227,7 +227,7 @@ def test_authenticated_user_key_uses_user_id_when_authenticated(
 # ==================================================
 
 def test_pending_verification_key_uses_ip_without_pending_session(
-        app,
+    app,
 ):
     ip_address = "198.51.100.40"
 
@@ -243,7 +243,7 @@ def test_pending_verification_key_uses_ip_without_pending_session(
 
 
 def test_pending_verification_key_uses_user_id(
-        app,
+    app,
 ):
     with app.test_request_context(
             "/",
@@ -270,8 +270,8 @@ def test_pending_verification_key_uses_user_id(
     ],
 )
 def test_pending_verification_key_rejects_invalid_session_user_ids(
-        app,
-        invalid_user_id,
+    app,
+    invalid_user_id,
 ):
     ip_address = "198.51.100.42"
 

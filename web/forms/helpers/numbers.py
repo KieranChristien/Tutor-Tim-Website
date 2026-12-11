@@ -12,10 +12,10 @@ RATING_RANGE_INVALID = "Please choose a rating between 1 and 5."
 
 
 def range_validators(
-        min_value: int | None = None,
-        max_value: int | None = None,
-        required: bool = False,
-        required_message: str | None = None,
+    min_value: int | None = None,
+    max_value: int | None = None,
+    required: bool = False,
+    required_message: str | None = None,
 ) -> list:
     if (
             min_value is not None
@@ -31,27 +31,31 @@ def range_validators(
     )
 
     if min_value is not None:
-        validators.append(NumberRange(
-            min=min_value,
-            message=f"Please choose a value of at least {min_value}.",
-        ))
+        validators.append(
+            NumberRange(
+                min=min_value,
+                message=f"Please choose a value of at least {min_value}.",
+            ),
+        )
 
     if max_value is not None:
-        validators.append(NumberRange(
-            max=max_value,
-            message=f"Please choose a value of {max_value} or less.",
-        ))
+        validators.append(
+            NumberRange(
+                max=max_value,
+                message=f"Please choose a value of {max_value} or less.",
+            ),
+        )
 
     return validators
 
 
 def range_render_kw(
-        min_value: int | None = None,
-        max_value: int | None = None,
-        step: int | None = None,
-        required: bool = False,
-        required_message: str | None = None,
-        autocomplete: Sequence[AutocompletePart] | Literal["on", "off"] | None = None,
+    min_value: int | None = None,
+    max_value: int | None = None,
+    step: int | None = None,
+    required: bool = False,
+    required_message: str | None = None,
+    autocomplete: Sequence[AutocompletePart] | Literal["on", "off"] | None = None,
 ) -> dict:
     if (
             min_value is not None

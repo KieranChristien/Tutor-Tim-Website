@@ -65,7 +65,7 @@ def register_error_handlers(app: Flask) -> None:
                 status_code=status_code,
                 title=title,
                 message=message,
-            )
+            ),
         )
 
         response.content_type = "text/html; charset=utf-8"

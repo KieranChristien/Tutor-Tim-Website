@@ -46,10 +46,10 @@ def mailjet_setup(app, monkeypatch):
                     {
                         "Email": "student@example.test",
                         "MessageID": 123456789,
-                    }
+                    },
                 ],
-            }
-        ]
+            },
+        ],
     }
 
     mock_client.send.create.return_value = mock_response
@@ -73,8 +73,8 @@ def mailjet_setup(app, monkeypatch):
 # ==================================================
 
 def test_send_transactional_email_returns_message_id(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     with app.app_context():
         message_id = mailjet_api.send_transactional_email(
@@ -88,8 +88,8 @@ def test_send_transactional_email_returns_message_id(
 
 
 def test_send_transactional_email_creates_client_with_correct_configuration(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     with app.app_context():
         mailjet_api.send_transactional_email(
@@ -110,8 +110,8 @@ def test_send_transactional_email_creates_client_with_correct_configuration(
 
 
 def test_send_transactional_email_uses_correct_payload(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     with app.app_context():
         mailjet_api.send_transactional_email(
@@ -131,15 +131,15 @@ def test_send_transactional_email_uses_correct_payload(
                 "To": [
                     {
                         "Email": "student@example.test",
-                    }
+                    },
                 ],
                 "Subject": "Lesson confirmation",
                 "TextPart": "Your lesson has been confirmed.",
                 "HTMLPart": (
                     "<p>Your lesson has been confirmed.</p>"
                 ),
-            }
-        ]
+            },
+        ],
     }
 
     mailjet_setup["client"].send.create.assert_called_once_with(
@@ -148,8 +148,8 @@ def test_send_transactional_email_uses_correct_payload(
 
 
 def test_mailjet_client_context_manager_is_closed(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     with app.app_context():
         mailjet_api.send_transactional_email(
@@ -184,9 +184,9 @@ def test_mailjet_client_context_manager_is_closed(
     ],
 )
 def test_send_transactional_email_rejects_missing_credentials(
-        app,
-        mailjet_setup,
-        missing_variable,
+    app,
+    mailjet_setup,
+    missing_variable,
 ):
     app.config[missing_variable] = None
 
@@ -223,9 +223,9 @@ def test_send_transactional_email_rejects_missing_credentials(
     ],
 )
 def test_send_transactional_email_rejects_http_errors(
-        app,
-        mailjet_setup,
-        status_code,
+    app,
+    mailjet_setup,
+    status_code,
 ):
     mailjet_setup["response"].status_code = status_code
 
@@ -259,22 +259,22 @@ def test_send_transactional_email_rejects_http_errors(
             "Messages": [
                 {
                     "Status": "error",
-                }
-            ]
+                },
+            ],
         },
-        {
-            "Messages": [
-                {
-                    "Status": "queued",
-                }
-            ]
-        },
+    {
+        "Messages": [
+            {
+                "Status": "queued",
+            },
+        ],
+    },
     ],
 )
 def test_send_transactional_email_rejects_unsuccessful_messages(
-        app,
-        mailjet_setup,
-        body,
+    app,
+    mailjet_setup,
+    body,
 ):
     mailjet_setup["response"].json.return_value = body
 
@@ -292,16 +292,16 @@ def test_send_transactional_email_rejects_unsuccessful_messages(
 
 
 def test_send_transactional_email_returns_none_without_recipients(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     mailjet_setup["response"].json.return_value = {
         "Messages": [
             {
                 "Status": "success",
                 "To": [],
-            }
-        ]
+            },
+        ],
     }
 
     with app.app_context():
@@ -316,8 +316,8 @@ def test_send_transactional_email_returns_none_without_recipients(
 
 
 def test_send_transactional_email_returns_none_without_message_id(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     mailjet_setup["response"].json.return_value = {
         "Messages": [
@@ -326,10 +326,10 @@ def test_send_transactional_email_returns_none_without_message_id(
                 "To": [
                     {
                         "Email": "student@example.test",
-                    }
+                    },
                 ],
-            }
-        ]
+            },
+        ],
     }
 
     with app.app_context():
@@ -348,8 +348,8 @@ def test_send_transactional_email_returns_none_without_message_id(
 # ==================================================
 
 def test_send_transactional_email_propagates_timeout(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     mailjet_setup["client"].send.create.side_effect = (
         TimeoutError("Mailjet request timed out.")
@@ -380,8 +380,8 @@ def test_send_transactional_email_propagates_timeout(
 
 
 def test_send_transactional_email_propagates_connection_error(
-        app,
-        mailjet_setup,
+    app,
+    mailjet_setup,
 ):
     mailjet_setup["client"].send.create.side_effect = (
         ConnectionError("Unable to connect to Mailjet.")

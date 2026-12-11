@@ -7,8 +7,8 @@ from web.services.database import get_constraint_name
 
 
 def has_booking_conflict(
-        start_at,
-        end_at,
+    start_at,
+    end_at,
 ) -> bool:
     conflict = db.session.scalar(
         select(Lesson.id)
@@ -17,7 +17,7 @@ def has_booking_conflict(
             Lesson.start_at < end_at,
             Lesson.end_at > start_at,
         )
-        .limit(1)
+        .limit(1),
     )
 
     return conflict is not None
@@ -37,7 +37,7 @@ def save_booking(lesson):
         if constraint == "ex_lessons_no_overlapping_active_times":
             raise ValueError(
                 "This appointment time has just been booked. "
-                "Please select another time."
+                "Please select another time.",
             ) from error
 
         raise

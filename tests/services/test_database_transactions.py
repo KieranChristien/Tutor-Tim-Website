@@ -17,8 +17,8 @@ def test_commit_session_commits_and_flashes_success(app, lesson_type_factory):
 
 
 def test_commit_session_rolls_back_integrity_error_and_flashes(
-        app,
-        lesson_type_factory,
+    app,
+    lesson_type_factory,
 ):
     existing = lesson_type_factory(name="Duplicate name")
     existing_id = existing.id
@@ -26,11 +26,13 @@ def test_commit_session_rolls_back_integrity_error_and_flashes(
     # Make sure the original record survives the failed transaction.
     db.session.commit()
 
-    db.session.add(LessonType(
-        name="Duplicate name",
-        duration_minutes=60,
-        slot_interval_minutes=60,
-    ))
+    db.session.add(
+        LessonType(
+            name="Duplicate name",
+            duration_minutes=60,
+            slot_interval_minutes=60,
+        ),
+    )
 
     with app.test_request_context("/"):
         result = commit_session(

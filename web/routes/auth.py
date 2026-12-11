@@ -99,8 +99,8 @@ def _is_safe_url(target: str | None) -> bool:
 
 
 def _is_valid_email_change_token(
-        token: AuthToken | None,
-        user: User | None,
+    token: AuthToken | None,
+    user: User | None,
 ) -> bool:
     """Check that an email-change token refers to an eligible account."""
 
@@ -112,13 +112,13 @@ def _is_valid_email_change_token(
         and token.destination != user.email
         and user.is_active
         and user.deleted_at is None
-        and user.anonymized_at is None
+        and user.anonymized_at is None,
     )
 
 
 def _is_valid_password_reset_token(
-        token: AuthToken | None,
-        user: User | None,
+    token: AuthToken | None,
+    user: User | None,
 ) -> bool:
     """
     Confirm that a password-reset token still refers
@@ -133,7 +133,7 @@ def _is_valid_password_reset_token(
         and user.email_verified_at is not None
         and user.is_active
         and user.deleted_at is None
-        and user.anonymized_at is None
+        and user.anonymized_at is None,
     )
 
 
@@ -155,26 +155,26 @@ def load_user(user_id: str) -> User | None:
         return None
 
     has_verified_identifier = (
-            (
-                    user.email is not None
-                    and user.email_verified_at is not None
-            )
-            or
-            (
-                    user.phone_number is not None
-                    and user.phone_verified_at is not None
-            )
+        (
+                user.email is not None
+                and user.email_verified_at is not None
+        )
+        or
+        (
+                user.phone_number is not None
+                and user.phone_verified_at is not None
+        )
     )
 
     if not has_verified_identifier:
         return None
 
     stored_fingerprint = session.get(
-        "_password_hash_fingerprint"
+        "_password_hash_fingerprint",
     )
 
     expected_fingerprint = password_hash_fingerprint(
-        user.password_hash
+        user.password_hash,
     )
 
     if (
@@ -190,7 +190,7 @@ def load_user(user_id: str) -> User | None:
         return None
 
     stored_session_version = session.get(
-        "_session_version"
+        "_session_version",
     )
 
     if (
@@ -305,7 +305,9 @@ def register():
 
         if not commit_session(
                 error_message=None,
-                debug_message="Failed to commit successful registration and audit event.",
+                debug_message=(
+                        "Failed to commit successful registration and audit event."
+                ),
         ):
             abort(500)
 
@@ -322,7 +324,7 @@ def register():
 
     return render_template(
         "auth/register.html",
-        form=form
+        form=form,
     )
 
 
@@ -338,12 +340,11 @@ def register():
     key_func=login_pair_key,
     methods=["POST"],
     deduct_when=lambda response: bool(
-        getattr(g, "login_failed", False)
+        getattr(g, "login_failed", False),
     ),
     override_defaults=False,
 )
 def login():
-
     g.login_failed = False
 
     form = LoginForm()
@@ -559,7 +560,7 @@ def login():
     key_func=authenticated_user_key,
     methods=["POST"],
     deduct_when=lambda response: bool(
-        getattr(g, "reauth_failed", False)
+        getattr(g, "reauth_failed", False),
     ),
     override_defaults=False,
 )
@@ -584,7 +585,7 @@ def reauthenticate():
             )
 
             form.password.errors.append(
-                "Incorrect password. Please try again."
+                "Incorrect password. Please try again.",
             )
 
             audit_log = AuditLog(
@@ -602,7 +603,9 @@ def reauthenticate():
 
             if not commit_session(
                     error_message=None,
-                    debug_message="Failed to commit failed reauthentication audit event.",
+                    debug_message=(
+                            "Failed to commit failed reauthentication audit event."
+                    ),
             ):
                 abort(500)
 
@@ -622,7 +625,9 @@ def reauthenticate():
 
             if not commit_session(
                     error_message=None,
-                    debug_message="Failed to commit successful reauthentication audit event.",
+                    debug_message=(
+                            "Failed to commit successful reauthentication audit event."
+                    ),
             ):
                 abort(500)
 
@@ -660,7 +665,7 @@ def reauthenticate():
     key_func=authenticated_user_key,
     methods=["POST"],
     deduct_when=lambda response: bool(
-        getattr(g, "password_change_failed", False)
+        getattr(g, "password_change_failed", False),
     ),
     override_defaults=False,
 )
@@ -687,7 +692,7 @@ def change_password():
             )
 
             form.current_password.errors.append(
-                "Your current password is incorrect."
+                "Your current password is incorrect.",
             )
 
             db.session.add(
@@ -702,13 +707,14 @@ def change_password():
                     },
                     ip_address=request.remote_addr,
                     user_agent=request.user_agent.string[:500] or None,
-                )
+                ),
             )
 
             if not commit_session(
                     error_message=None,
                     debug_message=(
-                            "Failed to commit unsuccessful password-change failure audit."
+                            "Failed to commit unsuccessful "
+                            "password-change failure audit."
                     ),
             ):
                 abort(500)
@@ -722,13 +728,13 @@ def change_password():
 
         # Generate the new password hash.
         user.password_hash = hash_password(
-            form.new_password.data
+            form.new_password.data,
         )
 
         # Generate the fingerprint for this session.
         # Existing sessions on other devices will no longer match.
         new_fingerprint = password_hash_fingerprint(
-            user.password_hash
+            user.password_hash,
         )
 
         user.session_version += 1
@@ -744,7 +750,7 @@ def change_password():
             )
             .values(
                 revoked_at=now,
-            )
+            ),
         )
 
         # Record the successful password change.
@@ -760,7 +766,7 @@ def change_password():
                 },
                 ip_address=request.remote_addr,
                 user_agent=request.user_agent.string[:500] or None,
-            )
+            ),
         )
 
         # Save everything in one transaction.
@@ -892,7 +898,7 @@ def verify_email():
                 raise InvalidAuthTokenError
 
             user.email_verified_at = datetime.now(
-                timezone.utc
+                timezone.utc,
             )
 
             audit_log = AuditLog(
@@ -1015,7 +1021,7 @@ def verify_phone():
                 raise InvalidAuthTokenError
 
             user.phone_verified_at = datetime.now(
-                timezone.utc
+                timezone.utc,
             )
 
             db.session.add(
@@ -1030,7 +1036,7 @@ def verify_phone():
                     user_agent=(
                             request.user_agent.string[:500] or None
                     ),
-                )
+                ),
             )
 
             if not commit_session(
@@ -1089,11 +1095,11 @@ def verify_phone():
 )
 def verification_pending():
     user_id = session.get(
-        "pending_verification_user_id"
+        "pending_verification_user_id",
     )
 
     purpose_value = session.get(
-        "pending_verification_purpose"
+        "pending_verification_purpose",
     )
 
     if not user_id or not purpose_value:
@@ -1181,7 +1187,7 @@ def verification_pending():
                 AuthToken.created_at >= (now - timedelta(minutes=2)),
             )
             .order_by(AuthToken.created_at.desc())
-            .limit(1)
+            .limit(1),
         )
 
         if recent_token is None:
@@ -1216,7 +1222,7 @@ def verification_pending():
                     user_agent=(
                             request.user_agent.string[:500] or None
                     ),
-                )
+                ),
             )
 
             if not commit_session(
@@ -1273,15 +1279,15 @@ def forgot_password():
         user = db.session.scalar(
             db.select(User).where(
                 User.email == email,
-            )
+            ),
         )
 
         eligible = (
-                user is not None
-                and user.email_verified_at is not None
-                and user.is_active
-                and user.deleted_at is None
-                and user.anonymized_at is None
+            user is not None
+            and user.email_verified_at is not None
+            and user.is_active
+            and user.deleted_at is None
+            and user.anonymized_at is None
         )
 
         if eligible and user is not None:
@@ -1302,7 +1308,7 @@ def forgot_password():
                     AuthToken.revoked_at.is_(None),
                     AuthToken.expires_at > now,
                 )
-                .limit(1)
+                .limit(1),
             )
 
             if recent_token is None:
@@ -1337,7 +1343,7 @@ def forgot_password():
                         user_agent=(
                                 request.user_agent.string[:500] or None
                         ),
-                    )
+                    ),
                 )
 
                 if not commit_session(
@@ -1350,7 +1356,7 @@ def forgot_password():
 
         # Always return the same response.
         return render_template(
-            "auth/reset_request_sent.html"
+            "auth/reset_request_sent.html",
         )
 
     return render_template(
@@ -1407,7 +1413,7 @@ def password_reset(token: str):
                     "expired or has already been used. "
                     "Please request a new password reset link."
                 ),
-            )
+            ),
         )
 
         response.headers["Cache-Control"] = "no-store"
@@ -1425,7 +1431,7 @@ def password_reset(token: str):
                 "auth/reset_password.html",
                 form=form,
                 token=token,
-            )
+            ),
         )
 
         response.headers["Cache-Control"] = "no-store"
@@ -1466,7 +1472,7 @@ def password_reset(token: str):
         now = datetime.now(timezone.utc)
 
         user.password_hash = hash_password(
-            form.password.data
+            form.password.data,
         )
 
         # A successful password reset clears the mandatory reset flag.
@@ -1491,7 +1497,7 @@ def password_reset(token: str):
             )
             .values(
                 revoked_at=now,
-            )
+            ),
         )
 
         db.session.add(
@@ -1508,7 +1514,7 @@ def password_reset(token: str):
                 user_agent=(
                         request.user_agent.string[:500] or None
                 ),
-            )
+            ),
         )
 
         if not commit_session(
@@ -1550,7 +1556,7 @@ def password_reset(token: str):
         redirect(
             url_for("auth.login"),
             code=303,
-        )
+        ),
     )
 
     response.headers["Cache-Control"] = "no-store"
@@ -1571,7 +1577,7 @@ def password_reset(token: str):
     key_func=authenticated_user_key,
     methods=["POST"],
     deduct_when=lambda response: bool(
-        getattr(g, "email_change_failed", False)
+        getattr(g, "email_change_failed", False),
     ),
     override_defaults=False,
 )
@@ -1597,7 +1603,7 @@ def change_email():
             )
 
             form.current_password.errors.append(
-                "Your current password is incorrect."
+                "Your current password is incorrect.",
             )
 
             db.session.add(
@@ -1612,7 +1618,7 @@ def change_email():
                     },
                     ip_address=request.remote_addr,
                     user_agent=request.user_agent.string[:500] or None,
-                )
+                ),
             )
 
             if not commit_session(
@@ -1631,7 +1637,7 @@ def change_email():
         # There is no reason to verify the existing address again.
         if new_email == current_user.email:
             form.email.errors.append(
-                "This is already your current email address."
+                "This is already your current email address.",
             )
 
         else:
@@ -1640,12 +1646,12 @@ def change_email():
                 db.select(User.id).where(
                     User.email == new_email,
                     User.id != current_user.id,
-                )
+                ),
             )
 
             if existing_user is not None:
                 form.email.errors.append(
-                    "This email address cannot be used."
+                    "This email address cannot be used.",
                 )
 
             else:
@@ -1656,7 +1662,9 @@ def change_email():
                     user=user,
                     purpose=AuthTokenPurpose.CHANGE_EMAIL,
                     destination=new_email,
-                    expires_in=current_app.config["AUTH_TOKEN_TTLS"]["change_email"],
+                    expires_in=current_app.config[
+                        "AUTH_TOKEN_TTLS"
+                    ][AuthTokenPurpose.CHANGE_EMAIL.value],
                 )
 
                 # Issue a separate recovery token for the original address.
@@ -1664,7 +1672,9 @@ def change_email():
                     user=user,
                     purpose=AuthTokenPurpose.REVERT_EMAIL_CHANGE,
                     destination=old_email,
-                    expires_in=current_app.config["AUTH_TOKEN_TTLS"]["revert_email_change"],
+                    expires_in=current_app.config[
+                        "AUTH_TOKEN_TTLS"
+                    ][AuthTokenPurpose.REVERT_EMAIL_CHANGE.value],
                 )
 
                 # Send confirmation to the new address.
@@ -1701,7 +1711,7 @@ def change_email():
                         },
                         ip_address=request.remote_addr,
                         user_agent=request.user_agent.string[:500] or None,
-                    )
+                    ),
                 )
 
                 if not commit_session(
@@ -1783,7 +1793,7 @@ def confirm_email_change():
                 "auth/confirm_email_change.html",
                 form=form,
                 token=raw_token,
-            )
+            ),
         )
 
         response.headers["Cache-Control"] = "no-store"
@@ -1815,7 +1825,7 @@ def confirm_email_change():
             db.select(User.id).where(
                 User.email == new_email,
                 User.id != user.id,
-            )
+            ),
         )
 
         if existing_user is not None:
@@ -1839,7 +1849,7 @@ def confirm_email_change():
                 AuthToken.used_at.is_(None),
                 AuthToken.revoked_at.is_(None),
             )
-            .values(revoked_at=now)
+            .values(revoked_at=now),
         )
 
         db.session.add(
@@ -1856,7 +1866,7 @@ def confirm_email_change():
                 user_agent=(
                         request.user_agent.string[:500] or None
                 ),
-            )
+            ),
         )
 
         if not commit_session(
@@ -1932,7 +1942,7 @@ def recover_email_change():
                 "auth/recover_email_change.html",
                 form=form,
                 token=raw_token,
-            )
+            ),
         )
 
         response.headers["Cache-Control"] = "no-store"
@@ -1973,7 +1983,7 @@ def recover_email_change():
             db.select(User.id).where(
                 User.email == original_email,
                 User.id != user.id,
-            )
+            ),
         )
 
         if existing_user is not None:
@@ -1996,7 +2006,7 @@ def recover_email_change():
                 AuthToken.used_at.is_(None),
                 AuthToken.revoked_at.is_(None),
             )
-            .values(revoked_at=now)
+            .values(revoked_at=now),
         )
 
         # Immediately require a password reset.
@@ -2024,7 +2034,7 @@ def recover_email_change():
                 },
                 ip_address=request.remote_addr,
                 user_agent=request.user_agent.string[:500] or None,
-            )
+            ),
         )
 
         # Issue a password-reset token.

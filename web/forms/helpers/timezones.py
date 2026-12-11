@@ -1,7 +1,7 @@
 from wtforms.validators import (
     DataRequired,
     Optional,
-    ValidationError
+    ValidationError,
 )
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 

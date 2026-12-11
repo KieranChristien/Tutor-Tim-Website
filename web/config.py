@@ -24,15 +24,15 @@ def get_required_env(name: str) -> str:
 
     if not value:
         raise RuntimeError(
-            f"Required environment variable '{name}' is not configured."
+            f"Required environment variable '{name}' is not configured.",
         )
 
     return value
 
 
 def get_optional_env(
-        name: str,
-        default: str | None = None,
+    name: str,
+    default: str | None = None,
 ) -> str | None:
     """Get an optional environment variable."""
 
@@ -42,8 +42,8 @@ def get_optional_env(
 
 
 def get_env_group(
-        *names: str,
-        required: bool = False,
+    *names: str,
+    required: bool = False,
 ) -> dict[str, str | None]:
     """
     Validate a group of related environment variables.
@@ -71,7 +71,7 @@ def get_env_group(
 
         raise RuntimeError(
             "Missing required environment variables: "
-            + ", ".join(missing)
+            + ", ".join(missing),
         )
 
     if any(configured) and not all(configured):
@@ -84,15 +84,15 @@ def get_env_group(
         raise RuntimeError(
             "Incomplete environment configuration. "
             "The following variables are missing: "
-            + ", ".join(missing)
+            + ", ".join(missing),
         )
 
     return values
 
 
 def get_env_bool(
-        name: str,
-        default: bool = False,
+    name: str,
+    default: bool = False,
 ) -> bool:
     """Parse an environment variable as a boolean."""
 
@@ -110,7 +110,7 @@ def get_env_bool(
         return False
 
     raise RuntimeError(
-        f"Environment variable '{name}' must be a boolean."
+        f"Environment variable '{name}' must be a boolean.",
     )
 
 
@@ -132,7 +132,7 @@ def load_config() -> dict[str, object]:
         raise RuntimeError(
             "PHONE_VERIFICATION_ENABLED cannot be enabled until an SMS "
             "provider and background delivery worker are implemented "
-            "and configured."
+            "and configured.",
         )
 
     return {
@@ -141,12 +141,12 @@ def load_config() -> dict[str, object]:
         "DEBUG": get_env_bool("FLASK_DEBUG"),
 
         "SQLALCHEMY_DATABASE_URI": get_required_env(
-            "DATABASE_URI"
+            "DATABASE_URI",
         ),
 
         "RATELIMIT_STORAGE_URI": get_optional_env(
             "RATELIMIT_STORAGE_URI",
-            "memory://"
+            "memory://",
         ),
         "RATELIMIT_HMAC_KEY": get_required_env("RATELIMIT_HMAC_KEY"),
         "RATELIMIT_SWALLOW_ERRORS": False,
@@ -167,14 +167,14 @@ def load_config() -> dict[str, object]:
 
         "AUTH_TOKEN_TTLS": AUTH_TOKEN_TTLS,
         "AUTH_NOTIFICATION_FERNET_KEY": get_required_env(
-            "AUTH_NOTIFICATION_FERNET_KEY"
+            "AUTH_NOTIFICATION_FERNET_KEY",
         ),
 
         "MAILJET_API_KEY": get_optional_env("MAILJET_API_KEY"),
         "MAILJET_SECRET_KEY": get_optional_env("MAILJET_SECRET_KEY"),
 
         "PUBLIC_BASE_URL": get_optional_env(
-            "PUBLIC_BASE_URL"
+            "PUBLIC_BASE_URL",
         ),
 
         "MAIL_FROM_EMAIL": get_optional_env(

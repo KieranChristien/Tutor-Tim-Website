@@ -26,9 +26,9 @@ from web.services.auth_tokens import issue_auth_token
 
 @pytest.fixture(autouse=True)
 def configure_auth_recovery_test_environment(
-        app,
-        client,
-        monkeypatch,
+    app,
+    client,
+    monkeypatch,
 ):
     """Configure test secrets and isolate rate-limit buckets."""
 
@@ -56,11 +56,11 @@ def issue_reset_token(user, *, lifetime=timedelta(minutes=30)):
 
 
 def submit_password_reset(
-        client,
-        raw_token,
-        *,
-        password="NewSecurePassword456",
-        confirmation=None,
+    client,
+    raw_token,
+    *,
+    password="NewSecurePassword456",
+    confirmation=None,
 ):
     """Submit the password-reset form."""
     return client.post(
@@ -81,7 +81,7 @@ def get_reset_token_for_user(user):
         db.select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
-        )
+        ),
     )
 
 
@@ -91,8 +91,8 @@ def get_reset_token_for_user(user):
 
 
 def test_forgot_password_returns_same_response_for_unknown_and_unverified_email(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     """Unknown and unverified accounts receive identical responses."""
 
@@ -148,9 +148,9 @@ def test_forgot_password_returns_same_response_for_unknown_and_unverified_email(
 
 
 def test_forgot_password_creates_token_and_encrypted_email_notification(
-        client,
-        user_factory,
-        app,
+    client,
+    user_factory,
+    app,
 ):
     user = make_verified_user(
         user_factory,
@@ -176,7 +176,7 @@ def test_forgot_password_creates_token_and_encrypted_email_notification(
         db.select(Notification).where(
             Notification.user_id == user.id,
             Notification.template_key == "auth.password_reset",
-        )
+        ),
     )
 
     assert notification is not None
@@ -191,18 +191,18 @@ def test_forgot_password_creates_token_and_encrypted_email_notification(
 
     fernet_key = app.config["AUTH_NOTIFICATION_FERNET_KEY"]
     decrypted_token = Fernet(fernet_key.encode("ascii")).decrypt(
-        encrypted_token.encode("ascii")
+        encrypted_token.encode("ascii"),
     ).decode("ascii")
 
     assert token.token_hash == hashlib.sha256(
-        decrypted_token.encode("ascii")
+        decrypted_token.encode("ascii"),
     ).hexdigest()
     assert decrypted_token != token.token_hash
 
 
 def test_forgot_password_does_not_issue_tokens_for_inactive_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(
         user_factory,
@@ -222,14 +222,14 @@ def test_forgot_password_does_not_issue_tokens_for_inactive_account(
         db.select(Notification).where(
             Notification.user_id == user.id,
             Notification.template_key == "auth.password_reset",
-        )
+        ),
     )
     assert notification is None
 
 
 def test_repeated_forgot_password_request_observes_cooldown(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     """A second request during the cooldown must not revoke the first link."""
     user = make_verified_user(user_factory)
@@ -252,14 +252,14 @@ def test_repeated_forgot_password_request_observes_cooldown(
         db.select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.RESET_PASSWORD,
-        )
+        ),
     ).all()
 
     notifications = db.session.scalars(
         db.select(Notification).where(
             Notification.user_id == user.id,
             Notification.template_key == "auth.password_reset",
-        )
+        ),
     ).all()
 
     assert len(tokens) == 1
@@ -275,8 +275,8 @@ def test_repeated_forgot_password_request_observes_cooldown(
 
 
 def test_password_reset_get_displays_form_without_consuming_token(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     raw_token = issue_reset_token(user)
@@ -303,8 +303,8 @@ def test_password_reset_rejects_unknown_token(client):
 
 
 def test_password_reset_rejects_expired_token(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     raw_token = issue_reset_token(user)
@@ -324,8 +324,8 @@ def test_password_reset_rejects_expired_token(
 
 
 def test_password_reset_rejects_token_for_wrong_purpose(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
 
@@ -344,8 +344,8 @@ def test_password_reset_rejects_token_for_wrong_purpose(
 
 
 def test_password_reset_rejects_token_if_destination_is_no_longer_current_email(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     raw_token = issue_reset_token(user)
@@ -362,8 +362,8 @@ def test_password_reset_rejects_token_if_destination_is_no_longer_current_email(
 
 
 def test_password_reset_rejects_token_if_email_is_no_longer_verified(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     raw_token = issue_reset_token(user)
@@ -383,8 +383,8 @@ def test_password_reset_rejects_token_if_email_is_no_longer_verified(
 
 
 def test_password_reset_rejects_mismatched_password_confirmation(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     original_hash = hash_password("OriginalPassword123")
@@ -413,8 +413,8 @@ def test_password_reset_rejects_mismatched_password_confirmation(
 
 
 def test_password_reset_rejects_password_below_minimum_length(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     original_hash = hash_password("OriginalPassword123")
@@ -441,8 +441,8 @@ def test_password_reset_rejects_password_below_minimum_length(
 
 
 def test_password_reset_updates_password_consumes_token_and_records_audit(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     original_password = "OriginalPassword123"
@@ -475,7 +475,7 @@ def test_password_reset_updates_password_consumes_token_and_records_audit(
             AuditLog.action == "auth.password_reset.succeeded",
             AuditLog.entity_type == "user",
             AuditLog.entity_id == str(user.id),
-        )
+        ),
     )
     assert audit_event is not None
     assert audit_event.metadata_["method"] == "email_token"
@@ -487,8 +487,8 @@ def test_password_reset_updates_password_consumes_token_and_records_audit(
 
 
 def test_password_reset_token_cannot_be_reused(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
     raw_token = issue_reset_token(user)
@@ -503,8 +503,8 @@ def test_password_reset_token_cannot_be_reused(
 
 
 def test_password_reset_revokes_other_outstanding_auth_tokens(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
 
@@ -524,7 +524,7 @@ def test_password_reset_revokes_other_outstanding_auth_tokens(
         db.select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.CHANGE_EMAIL,
-        )
+        ),
     )
 
     assert other_token is not None
@@ -541,8 +541,8 @@ def test_password_reset_revokes_other_outstanding_auth_tokens(
 
 
 def test_password_reset_invalidates_sessions_created_with_old_password_hash(
-        app,
-        user_factory,
+    app,
+    user_factory,
 ):
     """Sessions carrying the old password fingerprint must stop loading."""
     from flask import session
@@ -573,9 +573,9 @@ def test_password_reset_invalidates_sessions_created_with_old_password_hash(
 
 
 def test_password_reset_email_handler_sends_link_and_scrubs_encrypted_token(
-        app,
-        user_factory,
-        monkeypatch,
+    app,
+    user_factory,
+    monkeypatch,
 ):
     from web.services.auth_notifications import (
         handle_auth_email_notification,
@@ -617,7 +617,7 @@ def test_password_reset_email_handler_sends_link_and_scrubs_encrypted_token(
 
 
 def test_password_reset_email_handler_rejects_non_email_notification(
-        user_factory,
+    user_factory,
 ):
     from web.models.notification import Notification
     from web.services.auth_notifications import handle_auth_email_notification

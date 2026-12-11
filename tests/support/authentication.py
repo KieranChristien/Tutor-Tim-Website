@@ -8,11 +8,11 @@ from tests.support.users import TEST_PASSWORD
 # --------------------------------------------------
 
 def login(
-        client,
-        user,
-        *,
-        password=TEST_PASSWORD,
-        next_url=None,
+    client,
+    user,
+    *,
+    password=TEST_PASSWORD,
+    next_url=None,
 ):
     """Submit the production login form for a test user."""
 

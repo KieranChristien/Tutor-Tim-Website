@@ -62,11 +62,11 @@ def _heartbeat_interval_seconds(lease_seconds: int) -> float:
 
 
 def _call_with_lease_heartbeat(
-        operation: Callable[[], Any],
-        *,
-        renew: Callable[[], None],
-        lease_seconds: int,
-        description: str,
+    operation: Callable[[], Any],
+    *,
+    renew: Callable[[], None],
+    lease_seconds: int,
+    description: str,
 ) -> Any:
     """
     Execute an operation while a background thread renews its lease.
@@ -123,25 +123,25 @@ def _call_with_lease_heartbeat(
 
     if heartbeat_errors:
         raise LeaseLostError(
-            f"The lease heartbeat failed for {description}."
+            f"The lease heartbeat failed for {description}.",
         ) from heartbeat_errors[0]
 
     return result
 
 
 def _run_batch(
-        *,
-        queue_name: str,
-        worker_id: str,
-        batch_size: int,
-        lease_seconds: int,
-        claim_one: Callable[[], list[tuple[QueueItem, str]]],
-        process_one: Callable[[QueueItem, str], Any],
-        renew_one: Callable[[int, str], None],
-        complete_one: Callable[[int, str, Any], None],
-        retry_one: Callable[[int, str, str], bool],
-        processed_key: str,
-        terminal_key: str,
+    *,
+    queue_name: str,
+    worker_id: str,
+    batch_size: int,
+    lease_seconds: int,
+    claim_one: Callable[[], list[tuple[QueueItem, str]]],
+    process_one: Callable[[QueueItem, str], Any],
+    renew_one: Callable[[int, str], None],
+    complete_one: Callable[[int, str, Any], None],
+    retry_one: Callable[[int, str, str], bool],
+    processed_key: str,
+    terminal_key: str,
 ) -> dict[str, int]:
     """
     Shared worker loop.
@@ -238,18 +238,18 @@ def _run_batch(
 
 
 def run_outbox_batch(
-        handlers: Mapping[str, OutboxHandler],
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    handlers: Mapping[str, OutboxHandler],
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> dict[str, int]:
     def process(event: OutboxEvent, token: str) -> None:
         handler = handlers.get(event.event_type)
 
         if handler is None:
             raise LookupError(
-                f"No outbox handler registered for {event.event_type!r}."
+                f"No outbox handler registered for {event.event_type!r}.",
             )
 
         handler(event)
@@ -281,11 +281,11 @@ def run_outbox_batch(
 
 
 def run_payment_webhook_batch(
-        handlers: Mapping[str, WebhookHandler],
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    handlers: Mapping[str, WebhookHandler],
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> dict[str, int]:
     def process(event: PaymentWebhookEvent, token: str) -> None:
         # This query deliberately does not use FOR UPDATE. The heartbeat
@@ -300,7 +300,7 @@ def run_payment_webhook_batch(
         if handler is None:
             raise LookupError(
                 f"No webhook handler registered for "
-                f"{current_event.event_type!r}."
+                f"{current_event.event_type!r}.",
             )
 
         handler(current_event)
@@ -332,21 +332,21 @@ def run_payment_webhook_batch(
 
 
 def run_notification_batch(
-        handler: NotificationHandler,
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
-        channel: NotificationChannel | None = None,
-        template_keys: tuple[str, ...] | None = None,
+    handler: NotificationHandler,
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    channel: NotificationChannel | None = None,
+    template_keys: tuple[str, ...] | None = None,
 ) -> dict[str, int]:
     def process(notification: Notification, token: str) -> str | None:
         return handler(notification)
 
     def complete(
-            item_id: int,
-            token: str,
-            provider_message_id: str | None,
+        item_id: int,
+        token: str,
+        provider_message_id: str | None,
     ) -> None:
         complete_notification(
             item_id,

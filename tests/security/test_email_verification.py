@@ -29,8 +29,8 @@ def issue_verification_token(user):
 
 
 def submit_email_verification(
-        client,
-        raw_token,
+    client,
+    raw_token,
 ):
     """Submit the actual email verification route."""
 
@@ -51,8 +51,8 @@ def submit_email_verification(
 # ==================================================
 
 def test_verification_get_does_not_consume_token(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -65,7 +65,7 @@ def test_verification_get_does_not_consume_token(
         select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -85,8 +85,8 @@ def test_verification_get_does_not_consume_token(
 
 
 def test_verification_rejects_wrong_purpose_token(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -113,8 +113,8 @@ def test_verification_rejects_wrong_purpose_token(
 
 
 def test_verification_rejects_expired_token(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -127,7 +127,7 @@ def test_verification_rejects_expired_token(
         select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -153,8 +153,8 @@ def test_verification_rejects_expired_token(
 
 
 def test_verification_rejects_token_for_changed_email_address(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -167,7 +167,7 @@ def test_verification_rejects_token_for_changed_email_address(
         select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -198,8 +198,8 @@ def test_verification_rejects_token_for_changed_email_address(
 
 
 def test_verification_rejects_deactivated_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -212,7 +212,7 @@ def test_verification_rejects_deactivated_account(
         select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -240,8 +240,8 @@ def test_verification_rejects_deactivated_account(
 
 
 def test_successful_verification_consumes_token_and_records_audit(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -267,7 +267,7 @@ def test_successful_verification_consumes_token_and_records_audit(
         select(AuthToken).where(
             AuthToken.user_id == user.id,
             AuthToken.purpose == AuthTokenPurpose.VERIFY_EMAIL,
-        )
+        ),
     )
 
     assert token is not None
@@ -278,15 +278,15 @@ def test_successful_verification_consumes_token_and_records_audit(
         select(AuditLog).where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.email.verified",
-        )
+        ),
     )
 
     assert audit_event is not None
 
 
 def test_verification_token_cannot_be_replayed(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -321,7 +321,7 @@ def test_verification_token_cannot_be_replayed(
         .where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.email.verified",
-        )
+        ),
     )
 
     assert audit_count == 1

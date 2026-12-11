@@ -10,8 +10,8 @@ from web.services.auth_tokens import issue_auth_token
 
 
 def test_email_change_rejects_incorrect_current_password(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(
         user_factory,
@@ -37,8 +37,8 @@ def test_email_change_rejects_incorrect_current_password(
 
 
 def test_email_change_requires_fresh_session(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(
         user_factory,
@@ -58,9 +58,9 @@ def test_email_change_requires_fresh_session(
 
 
 def test_email_change_queues_new_and_original_address_notifications(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(
         user_factory,
@@ -83,7 +83,7 @@ def test_email_change_queues_new_and_original_address_notifications(
     notifications = db_session.scalars(
         db.select(Notification).where(
             Notification.user_id == user.id,
-        )
+        ),
     ).all()
 
     by_template = {
@@ -103,9 +103,9 @@ def test_email_change_queues_new_and_original_address_notifications(
 
 
 def test_email_recovery_restores_original_address(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(
         user_factory,
@@ -145,9 +145,9 @@ def test_email_recovery_restores_original_address(
 
 
 def test_email_recovery_invalidates_outstanding_auth_tokens(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(
         user_factory,
@@ -190,9 +190,9 @@ def test_email_recovery_invalidates_outstanding_auth_tokens(
     token = db_session.scalar(
         db.select(AuthToken).where(
             AuthToken.token_hash == hashlib.sha256(
-                reset_token.encode("ascii")
-            ).hexdigest()
-        )
+                reset_token.encode("ascii"),
+            ).hexdigest(),
+        ),
     )
 
     assert token is not None

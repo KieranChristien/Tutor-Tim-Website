@@ -120,7 +120,7 @@ def _set_required_application_environment(monkeypatch):
 
 
 def test_load_config_keeps_unfinished_phone_verification_disabled(
-        monkeypatch,
+    monkeypatch,
 ):
     _set_required_application_environment(monkeypatch)
 
@@ -146,7 +146,7 @@ def test_load_config_keeps_unfinished_phone_verification_disabled(
 
 
 def test_load_config_rejects_phone_verification_without_sms_delivery(
-        monkeypatch,
+    monkeypatch,
 ):
     _set_required_application_environment(monkeypatch)
 

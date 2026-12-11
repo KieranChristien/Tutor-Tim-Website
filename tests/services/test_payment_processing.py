@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 import pytest
 from sqlalchemy import func, select
 
@@ -16,7 +14,7 @@ from web.services.payment_processing import (
 
 
 def test_confirm_success_grants_credits_and_activates_package(
-        student_package_factory, payment_factory, user_factory, package_factory
+    student_package_factory, payment_factory, user_factory, package_factory,
 ):
     student = user_factory()
     catalog_package = package_factory()
@@ -71,21 +69,24 @@ def test_confirm_payment_rejects_conflicting_provider_reference(paid_purchase_fa
 def test_confirm_payment_rejects_missing_payment():
     with pytest.raises(PaymentProcessingError, match="could not be found"):
         confirm_payment_success(
-            payment_id=999999, provider_reference="provider-1", idempotency_key="key"
+            payment_id=999999, provider_reference="provider-1", idempotency_key="key",
         )
 
 
-def test_confirm_payment_rejects_blank_provider_reference(payment_factory, student_package_factory):
+def test_confirm_payment_rejects_blank_provider_reference(
+    payment_factory,
+    student_package_factory,
+):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
     with pytest.raises(ValueError, match="provider payment reference"):
         confirm_payment_success(
-            payment_id=payment.id, provider_reference="   ", idempotency_key="key"
+            payment_id=payment.id, provider_reference="   ", idempotency_key="key",
         )
 
 
 def test_failure_records_reason_without_granting_credits(
-        student_package_factory, payment_factory
+    student_package_factory, payment_factory,
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
@@ -105,7 +106,7 @@ def test_failure_records_reason_without_granting_credits(
 def test_delayed_failure_does_not_downgrade_success(paid_purchase_factory):
     _, _, _, payment = paid_purchase_factory()
     result = record_payment_failure(
-        payment_id=payment.id, failure_reason="Delayed failure notification"
+        payment_id=payment.id, failure_reason="Delayed failure notification",
     )
     assert result.status == PaymentStatus.SUCCEEDED
     assert result.paid_at is not None
@@ -117,20 +118,31 @@ def test_failure_rejects_blank_reason(payment_factory, student_package_factory):
         record_payment_failure(payment_id=payment.id, failure_reason="  ")
 
 
-def test_cancel_pending_payment_records_cancellation(payment_factory, student_package_factory):
+def test_cancel_pending_payment_records_cancellation(
+    payment_factory,
+    student_package_factory,
+):
     payment = payment_factory(student_package=student_package_factory())
-    result = record_payment_cancellation(payment_id=payment.id, reason="Customer changed mind")
+    result = record_payment_cancellation(
+        payment_id=payment.id,
+        reason="Customer changed mind",
+    )
     assert result.status == PaymentStatus.CANCELLED
     assert result.failure_reason == "Customer changed mind"
     assert result.paid_at is None
 
 
-def test_cancelled_payment_cannot_be_marked_successful(payment_factory, student_package_factory):
+def test_cancelled_payment_cannot_be_marked_successful(
+    payment_factory,
+    student_package_factory,
+):
     payment = payment_factory(student_package=student_package_factory())
     record_payment_cancellation(payment_id=payment.id)
     with pytest.raises(PaymentProcessingError, match="not in a state"):
         confirm_payment_success(
-            payment_id=payment.id, provider_reference="late-success", idempotency_key="late-key"
+            payment_id=payment.id,
+            provider_reference="late-success",
+            idempotency_key="late-key",
         )
 
 
@@ -141,16 +153,19 @@ def test_successful_payment_cannot_be_cancelled(paid_purchase_factory):
 
 
 def test_payment_failure_does_not_change_status_after_cancellation(
-        payment_factory, student_package_factory
+    payment_factory, student_package_factory,
 ):
     payment = payment_factory(student_package=student_package_factory())
     record_payment_cancellation(payment_id=payment.id)
-    result = record_payment_failure(payment_id=payment.id, failure_reason="Late failure")
+    result = record_payment_failure(
+        payment_id=payment.id,
+        failure_reason="Late failure",
+    )
     assert result.status == PaymentStatus.CANCELLED
 
 
 def test_success_rejects_payment_amount_different_from_package(
-        student_package_factory, payment_factory
+    student_package_factory, payment_factory,
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
@@ -166,7 +181,7 @@ def test_success_rejects_payment_amount_different_from_package(
 
 
 def test_success_rejects_payment_currency_different_from_package(
-        student_package_factory, payment_factory
+    student_package_factory, payment_factory,
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)

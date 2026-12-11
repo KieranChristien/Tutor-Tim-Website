@@ -39,12 +39,12 @@ def _now() -> datetime:
 
 
 def record_successful_payment_refund(
-        *,
-        payment_id: int,
-        amount: Decimal,
-        idempotency_key: str,
-        provider_refund_reference: str | None = None,
-        reason: str | None = None,
+    *,
+    payment_id: int,
+    amount: Decimal,
+    idempotency_key: str,
+    provider_refund_reference: str | None = None,
+    reason: str | None = None,
 ) -> PaymentRefund:
     """
     Record a refund already confirmed by the payment provider.
@@ -89,7 +89,7 @@ def record_successful_payment_refund(
         select(StudentPackage)
         .where(StudentPackage.id == payment_snapshot.student_package_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if package is None:
@@ -99,7 +99,7 @@ def record_successful_payment_refund(
         select(Payment)
         .where(Payment.id == payment_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if payment is None or payment.student_package_id != package.id:
@@ -110,21 +110,21 @@ def record_successful_payment_refund(
     existing = db.session.scalar(
         select(PaymentRefund)
         .where(PaymentRefund.idempotency_key == idempotency_key)
-        .with_for_update()
+        .with_for_update(),
     )
 
     if existing is not None:
         same_refund = (
-                existing.payment_id == payment.id
-                and existing.amount == amount
-                and existing.currency == payment.currency
-                and existing.provider == payment.provider
-                and existing.provider_refund_reference == provider_refund_reference
+            existing.payment_id == payment.id
+            and existing.amount == amount
+            and existing.currency == payment.currency
+            and existing.provider == payment.provider
+            and existing.provider_refund_reference == provider_refund_reference
         )
 
         if not same_refund:
             raise PaymentRefundConflictError(
-                "This idempotency key belongs to a different refund."
+                "This idempotency key belongs to a different refund.",
             )
 
         return existing
@@ -134,7 +134,7 @@ def record_successful_payment_refund(
         PaymentStatus.PARTIALLY_REFUNDED,
     }:
         raise PaymentRefundError(
-            "Only a successful or partially refunded payment can be refunded."
+            "Only a successful or partially refunded payment can be refunded.",
         )
 
     if payment.paid_at is None:
@@ -144,7 +144,7 @@ def record_successful_payment_refund(
 
     if new_total > payment.amount:
         raise PaymentRefundError(
-            "The refund would exceed the original payment amount."
+            "The refund would exceed the original payment amount.",
         )
 
     fully_refunded = new_total == payment.amount
@@ -205,10 +205,10 @@ def record_successful_payment_refund(
 
 
 def finalize_package_refund(
-        *,
-        student_package_id: int,
-        payment_id: int,
-        idempotency_key: str,
+    *,
+    student_package_id: int,
+    payment_id: int,
+    idempotency_key: str,
 ) -> StudentPackage:
     """
     Remove unused credits after a full monetary refund and after all
@@ -219,7 +219,7 @@ def finalize_package_refund(
         select(StudentPackage)
         .where(StudentPackage.id == student_package_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if package is None:
@@ -229,7 +229,7 @@ def finalize_package_refund(
         select(Payment)
         .where(Payment.id == payment_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if payment is None or payment.student_package_id != package.id:
@@ -249,13 +249,13 @@ def finalize_package_refund(
 
     if has_unresolved_package_lessons(package.id):
         raise PaymentRefundError(
-            "The package still has unresolved lessons or cancellation decisions."
+            "The package still has unresolved lessons or cancellation decisions.",
         )
 
     ledger_balance = db.session.scalar(
         select(func.coalesce(func.sum(CreditTransaction.amount), 0)).where(
-            CreditTransaction.student_package_id == package.id
-        )
+            CreditTransaction.student_package_id == package.id,
+        ),
     )
     ledger_balance = int(ledger_balance or 0)
 
@@ -264,7 +264,7 @@ def finalize_package_refund(
 
     if ledger_balance != package.credits_remaining:
         raise PaymentRefundError(
-            "The cached package balance does not match the credit ledger."
+            "The cached package balance does not match the credit ledger.",
         )
 
     if ledger_balance > 0:

@@ -22,8 +22,8 @@ def set_valid_loader_session(user):
 # ==================================================
 
 def test_load_user_returns_valid_active_verified_user(
-        app,
-        user_factory,
+    app,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -50,23 +50,23 @@ def test_load_user_returns_valid_active_verified_user(
     ],
 )
 def test_load_user_rejects_invalid_user_ids(
-        app,
-        user_id,
+    app,
+    user_id,
 ):
     with app.test_request_context():
         assert load_user(user_id) is None
 
 
 def test_load_user_rejects_nonexistent_user(
-        app,
+    app,
 ):
     with app.test_request_context():
         assert load_user("999999") is None
 
 
 def test_load_user_rejects_unverified_email(
-        app,
-        user_factory,
+    app,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -88,9 +88,9 @@ def test_load_user_rejects_unverified_email(
     ],
 )
 def test_load_user_rejects_ineligible_accounts(
-        app,
-        user_factory,
-        account_state,
+    app,
+    user_factory,
+    account_state,
 ):
     user = make_auth_user(
         user_factory,
@@ -125,9 +125,9 @@ def test_load_user_rejects_ineligible_accounts(
     ],
 )
 def test_load_user_rejects_invalid_session_fingerprint(
-        app,
-        user_factory,
-        stored_fingerprint,
+    app,
+    user_factory,
+    stored_fingerprint,
 ):
     from flask import session
 
@@ -158,9 +158,9 @@ def test_load_user_rejects_invalid_session_fingerprint(
     ],
 )
 def test_load_user_rejects_invalid_or_stale_session_version(
-        app,
-        user_factory,
-        stored_session_version,
+    app,
+    user_factory,
+    stored_session_version,
 ):
     from flask import session
 

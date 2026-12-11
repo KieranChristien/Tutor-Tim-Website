@@ -188,10 +188,10 @@ class Payment(db.Model):
                     '{PaymentStatus.PARTIALLY_REFUNDED.value}',
                     '{PaymentStatus.REFUNDED.value}'
                 )
-                """
+                """,
             ),
             sqlite_where=text(
-                f"""
+                """
                 status IN (
                     '{PaymentStatus.PENDING.value}',
                     '{PaymentStatus.PROCESSING.value}',
@@ -199,7 +199,7 @@ class Payment(db.Model):
                     '{PaymentStatus.PARTIALLY_REFUNDED.value}',
                     '{PaymentStatus.REFUNDED.value}'
                 )
-                """
+                """,
             ),
         ),
     )
@@ -620,7 +620,9 @@ class PaymentWebhookEvent(db.Model):
             "ix_payment_webhook_events_expired_lease",
             "lease_expires_at",
             "id",
-            postgresql_where=text(f"status = '{PaymentWebhookStatus.PROCESSING.value}'"),
+            postgresql_where=text(
+                f"status = '{PaymentWebhookStatus.PROCESSING.value}'",
+            ),
             sqlite_where=text(f"status = '{PaymentWebhookStatus.PROCESSING.value}'"),
         ),
     )

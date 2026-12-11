@@ -2,8 +2,8 @@ from web.forms.auth import LoginForm
 
 
 def test_login_form_accepts_default_user_factory_email(
-        app,
-        user_factory,
+    app,
+    user_factory,
 ):
     """The default test identity must pass the real email validator."""
     user = user_factory()
@@ -24,7 +24,7 @@ def test_login_form_accepts_default_user_factory_email(
 
 
 def test_default_user_factory_emails_are_unique(
-        user_factory,
+    user_factory,
 ):
     first = user_factory()
     second = user_factory()

@@ -76,7 +76,10 @@ class User(UserMixin, db.Model):
             name="ck_users_anonymized_at_after_deleted_at",
         ),
         CheckConstraint(
-            """password_reset_required_at IS NULL OR password_reset_required_at >= created_at""",
+            """
+            password_reset_required_at IS NULL 
+            OR password_reset_required_at >= created_at
+            """,
             name="ck_users_password_reset_required_at_after_created_at",
         ),
 
@@ -92,7 +95,7 @@ class User(UserMixin, db.Model):
 
     id: Mapped[int] = mapped_column(
         Integer,
-        primary_key=True
+        primary_key=True,
     )
 
     name: Mapped[str] = mapped_column(

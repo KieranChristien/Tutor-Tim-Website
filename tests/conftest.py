@@ -45,7 +45,7 @@ def app():
     if not database_uri:
         pytest.fail(
             "Set TEST_DATABASE_URI to a dedicated PostgreSQL database, "
-            "for example tutor_tim_test. Tests will not use DATABASE_URI."
+            "for example tutor_tim_test. Tests will not use DATABASE_URI.",
         )
 
     url = make_url(database_uri)
@@ -53,14 +53,14 @@ def app():
     if not url.database or not url.database.lower().endswith("_test"):
         pytest.fail(
             "Refusing to run destructive test setup: the database name "
-            "in TEST_DATABASE_URI must end with '_test'."
+            "in TEST_DATABASE_URI must end with '_test'.",
         )
 
     if url.get_backend_name() != "postgresql":
         pytest.fail(
             "The full test suite requires PostgreSQL; SQLite does not "
             "support the application's exclusion constraints or "
-            "row-locking semantics."
+            "row-locking semantics.",
         )
 
     # --------------------------------------------------
@@ -93,7 +93,9 @@ def app():
         os.environ["FLASK_DEBUG"] = "false"
         os.environ["RATELIMIT_STORAGE_URI"] = "memory://"
         os.environ["RATELIMIT_HMAC_KEY"] = "pytest-only-hmac-key"
-        os.environ["AUTH_NOTIFICATION_FERNET_KEY"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        os.environ["AUTH_NOTIFICATION_FERNET_KEY"] = (
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        )
         os.environ["PUBLIC_BASE_URL"] = "https://example.test"
 
         # --------------------------------------------------
@@ -122,7 +124,7 @@ def app():
         with flask_app.app_context():
             with db.engine.begin() as connection:
                 connection.exec_driver_sql(
-                    "CREATE EXTENSION IF NOT EXISTS btree_gist"
+                    "CREATE EXTENSION IF NOT EXISTS btree_gist",
                 )
 
             db.create_all()
@@ -248,8 +250,8 @@ def register_error_test_routes(app):
                 abort(404)
 
             fresh = (
-                    request.args.get("fresh", "true").lower()
-                    in {"true", "1", "yes"}
+                request.args.get("fresh", "true").lower()
+                in {"true", "1", "yes"}
             )
 
             if not login_user(user, fresh=fresh):
@@ -344,7 +346,7 @@ def isolate_client_ip(client):
     ip_number = next(_TEST_CLIENT_IPS)
 
     client.environ_base["REMOTE_ADDR"] = str(
-        ip_address(0x0A000000 + ip_number)
+        ip_address(0x0A000000 + ip_number),
     )
 
 

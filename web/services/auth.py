@@ -26,10 +26,10 @@ class InvalidCredentialsError(UserLoginError):
 
 
 def is_identifier_verified(
-        user: User,
-        *,
-        email: str | None,
-        phone_number: str | None,
+    user: User,
+    *,
+    email: str | None,
+    phone_number: str | None,
 ) -> bool:
     """
     Check whether the exact identifier used for login
@@ -51,15 +51,15 @@ def generate_auth_token() -> tuple[str, str]:
     raw_token = secrets.token_urlsafe(32)
 
     token_hash = hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
 
     return raw_token, token_hash
 
 
 def verify_user_password(
-        user: User | None,
-        password: str,
+    user: User | None,
+    password: str,
 ) -> bool:
     """
     Verify a user's password and account eligibility.
@@ -68,10 +68,10 @@ def verify_user_password(
     """
 
     eligible = (
-            user is not None
-            and user.is_active
-            and user.deleted_at is None
-            and user.anonymized_at is None
+        user is not None
+        and user.is_active
+        and user.deleted_at is None
+        and user.anonymized_at is None
     )
 
     password_hash = (
@@ -89,12 +89,12 @@ def verify_user_password(
 
 
 def register_user(
-        *,
-        name: str,
-        email: str | None,
-        phone_number: str | None,
-        password: str,
-        timezone: str,
+    *,
+    name: str,
+    email: str | None,
+    phone_number: str | None,
+    password: str,
+    timezone: str,
 ) -> User:
     """Register a user using an email address or phone number."""
 
@@ -108,7 +108,7 @@ def register_user(
     # Exactly one identifier must be provided.
     if (email is None) == (phone_number is None):
         raise UserRegistrationError(
-            "Provide exactly one email address or phone number."
+            "Provide exactly one email address or phone number.",
         )
 
     if email:
@@ -124,7 +124,7 @@ def register_user(
 
     if existing_user:
         raise UserAlreadyRegisteredError(
-            f"{'Email address' if email else 'Phone number'} is already registered."
+            f"{'Email address' if email else 'Phone number'} is already registered.",
         )
 
         # TODO: Handle trying to register deleted/anonymised users in the future
@@ -148,12 +148,12 @@ def register_user(
 
         if constraint == "uq_users_email":
             raise UserAlreadyRegisteredError(
-                "Email address is already registered."
+                "Email address is already registered.",
             ) from error
 
         if constraint == "uq_users_phone_number":
             raise UserAlreadyRegisteredError(
-                "Phone number is already registered."
+                "Phone number is already registered.",
             ) from error
 
         raise
@@ -162,10 +162,10 @@ def register_user(
 
 
 def authenticate_user(
-        *,
-        email: str | None,
-        phone_number: str | None,
-        password: str,
+    *,
+    email: str | None,
+    phone_number: str | None,
+    password: str,
 ) -> User:
     """Authenticate a user using an email address or phone number."""
 
@@ -179,7 +179,7 @@ def authenticate_user(
     # Exactly one identifier must be provided.
     if (email is None) == (phone_number is None):
         raise UserLoginError(
-            "Provide exactly one email address or phone number."
+            "Provide exactly one email address or phone number.",
         )
 
     if email:
@@ -200,7 +200,7 @@ def authenticate_user(
 
     if user is None or not password_valid:
         raise InvalidCredentialsError(
-            "Invalid email/phone number or password."
+            "Invalid email/phone number or password.",
         )
 
     return user

@@ -101,7 +101,7 @@ AutocompletePart = AutoCompleteToken | SectionToken
 def section_token(name: str) -> SectionToken:
     if not re.fullmatch(r"[a-zA-Z0-9]+", name):
         raise ValueError(
-            "Section names must contain only letters and numbers."
+            "Section names must contain only letters and numbers.",
         )
 
     return SectionToken(f"section-{name}")

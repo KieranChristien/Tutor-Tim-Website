@@ -10,8 +10,8 @@ from web.models.auth import AuthTokenPurpose
 # ==================================================
 
 def test_unverified_user_cannot_establish_authenticated_session(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -31,7 +31,7 @@ def test_unverified_user_cannot_establish_authenticated_session(
     assert response.status_code == 303
 
     assert response.location.endswith(
-        "/verification-pending"
+        "/verification-pending",
     )
 
     with client.session_transaction() as browser_session:
@@ -49,8 +49,8 @@ def test_unverified_user_cannot_establish_authenticated_session(
 
 
 def test_inactive_user_cannot_log_in(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,
@@ -79,8 +79,8 @@ def test_inactive_user_cannot_log_in(
 
 
 def test_login_rejects_deleted_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_auth_user(
         user_factory,

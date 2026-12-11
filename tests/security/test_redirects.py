@@ -19,7 +19,7 @@ from web.routes.auth import _is_safe_url
     ],
 )
 def test_safe_local_redirects_are_accepted(
-        target,
+    target,
 ):
     assert _is_safe_url(target) is True
 
@@ -41,6 +41,6 @@ def test_safe_local_redirects_are_accepted(
     ],
 )
 def test_unsafe_redirects_are_rejected(
-        target,
+    target,
 ):
     assert _is_safe_url(target) is False

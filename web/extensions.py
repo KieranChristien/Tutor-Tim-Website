@@ -20,8 +20,8 @@ class Base(DeclarativeBase):
 # --------------------------------------------------
 
 def _name_enum_check_constraint(
-        constraint: CheckConstraint,
-        table,
+    constraint: CheckConstraint,
+    table,
 ) -> None:
     """Give automatically generated enum constraints unique names."""
 
@@ -71,7 +71,7 @@ Base.registry.type_annotation_map = {
         values_callable=lambda enum_cls: [
             member.value for member in enum_cls
         ],
-    )
+    ),
 }
 
 db = SQLAlchemy(model_class=Base)

@@ -10,7 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
-    func
+    func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -63,7 +63,10 @@ class Review(db.Model):
             )
             OR
             (
-                moderation_status IN ('{ReviewModerationStatus.ACCEPTED.value}', '{ReviewModerationStatus.DENIED.value}')
+                moderation_status IN (
+                '{ReviewModerationStatus.ACCEPTED.value}', 
+                '{ReviewModerationStatus.DENIED.value}'
+                )
                 AND moderated_by_id IS NOT NULL
                 AND moderated_at IS NOT NULL
             )

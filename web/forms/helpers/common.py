@@ -12,8 +12,8 @@ def strip_string(value: str | None):
 
 
 def validate_length_bounds(
-        min_len: int | None,
-        max_len: int | None,
+    min_len: int | None,
+    max_len: int | None,
 ) -> None:
     if min_len is not None and min_len < 0:
         raise ValueError("`min_len` cannot be negative.")
@@ -26,7 +26,7 @@ def validate_length_bounds(
 
 
 def placeholder_render_kw(
-        placeholder: str | None = None,
+    placeholder: str | None = None,
 ) -> dict:
     """Return the placeholder HTML attribute when provided."""
     return (
@@ -44,22 +44,22 @@ RequiredValidatorType = type[DataRequired] | type[InputRequired]
 
 
 def _required_message(
-        message: str | None = None,
+    message: str | None = None,
 ) -> str:
     return FIELD_REQUIRED if message is None else message
 
 
 def required_validators(
-        validator_type: RequiredValidatorType = InputRequired,
-        message: str | None = None,
+    validator_type: RequiredValidatorType = InputRequired,
+    message: str | None = None,
 ) -> list:
     return [
-        validator_type(message=_required_message(message))
+        validator_type(message=_required_message(message)),
     ]
 
 
 def required_render_kw(
-        message: str | None = None,
+    message: str | None = None,
 ) -> dict:
     return {
         "required": True,

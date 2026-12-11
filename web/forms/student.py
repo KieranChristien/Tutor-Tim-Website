@@ -2,7 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import SelectField
 from wtforms.fields.simple import (
     StringField,
-    SubmitField
+    SubmitField,
 )
 
 from web.forms.helpers.common import strip_string
@@ -31,7 +31,7 @@ class AccountForm(FlaskForm):
             required=True,
             required_message="Please enter your name.",
             autocomplete=[
-                "name"
+                "name",
             ],
             placeholder="Please enter your name.",
         ),
@@ -44,7 +44,7 @@ class AccountForm(FlaskForm):
         validators=timezone_validators(required=True),
         render_kw={
             **timezone_render_kw(required=True),
-            'data-timezone-select': "true"
+            'data-timezone-select': "true",
         },
         validate_choice=True,
     )

@@ -88,7 +88,7 @@ def pending_verification_key() -> str:
     """Identify the limited verification-pending session."""
 
     user_id = session.get(
-        "pending_verification_user_id"
+        "pending_verification_user_id",
     )
 
     if isinstance(user_id, int) and not isinstance(user_id, bool):

@@ -21,10 +21,10 @@ class PaymentProcessingError(Exception):
 
 
 def confirm_payment_success(
-        *,
-        payment_id: int,
-        provider_reference: str,
-        idempotency_key: str,
+    *,
+    payment_id: int,
+    provider_reference: str,
+    idempotency_key: str,
 ) -> Payment:
     """
     Confirm a successful payment and grant the package credits.
@@ -53,10 +53,10 @@ def confirm_payment_success(
     package = db.session.scalar(
         select(StudentPackage)
         .where(
-            StudentPackage.id == payment_snapshot.student_package_id
+            StudentPackage.id == payment_snapshot.student_package_id,
         )
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if package is None:
@@ -66,7 +66,7 @@ def confirm_payment_success(
         select(Payment)
         .where(Payment.id == payment_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if payment is None:
@@ -77,7 +77,7 @@ def confirm_payment_success(
 
     if payment.provider_reference not in {None, provider_reference}:
         raise PaymentProcessingError(
-            "The payment already has a different provider reference."
+            "The payment already has a different provider reference.",
         )
 
     if payment.status in {
@@ -88,7 +88,7 @@ def confirm_payment_success(
         # A duplicate success event must not grant credits again.
         if payment.provider_reference != provider_reference:
             raise PaymentProcessingError(
-                "The successful payment has a different provider reference."
+                "The successful payment has a different provider reference.",
             )
 
         return payment
@@ -98,27 +98,27 @@ def confirm_payment_success(
         PaymentStatus.PROCESSING,
     }:
         raise PaymentProcessingError(
-            "The payment is not in a state that can succeed."
+            "The payment is not in a state that can succeed.",
         )
 
     if payment.refunded_amount != 0:
         raise PaymentProcessingError(
-            "A payment with a refund cannot be confirmed as a new success."
+            "A payment with a refund cannot be confirmed as a new success.",
         )
 
     if package.status != StudentPackageStatus.PENDING_PAYMENT:
         raise PaymentProcessingError(
-            "The student package is not awaiting payment."
+            "The student package is not awaiting payment.",
         )
 
     if payment.amount != package.price_paid:
         raise PaymentProcessingError(
-            "The payment amount does not match the package purchase amount."
+            "The payment amount does not match the package purchase amount.",
         )
 
     if payment.currency != package.currency:
         raise PaymentProcessingError(
-            "The payment currency does not match the package currency."
+            "The payment currency does not match the package currency.",
         )
 
     payment.provider_reference = provider_reference
@@ -171,10 +171,10 @@ def confirm_payment_success(
 
 
 def record_payment_failure(
-        *,
-        payment_id: int,
-        failure_reason: str,
-        provider_reference: str | None = None,
+    *,
+    payment_id: int,
+    failure_reason: str,
+    provider_reference: str | None = None,
 ) -> Payment:
     """
     Record a provider-confirmed payment failure.
@@ -194,7 +194,7 @@ def record_payment_failure(
         select(Payment)
         .where(Payment.id == payment_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if payment is None:
@@ -216,7 +216,7 @@ def record_payment_failure(
         PaymentStatus.PROCESSING,
     }:
         raise PaymentProcessingError(
-            "The payment cannot be marked as failed from its current state."
+            "The payment cannot be marked as failed from its current state.",
         )
 
     if (
@@ -224,7 +224,7 @@ def record_payment_failure(
             and payment.provider_reference not in {None, provider_reference}
     ):
         raise PaymentProcessingError(
-            "The provider reference does not match this payment."
+            "The provider reference does not match this payment.",
         )
 
     if provider_reference is not None:
@@ -251,9 +251,9 @@ def record_payment_failure(
 
 
 def record_payment_cancellation(
-        *,
-        payment_id: int,
-        reason: str | None = None,
+    *,
+    payment_id: int,
+    reason: str | None = None,
 ) -> Payment:
     """Record a provider-confirmed cancellation of an unpaid payment."""
 
@@ -261,7 +261,7 @@ def record_payment_cancellation(
         select(Payment)
         .where(Payment.id == payment_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if payment is None:
@@ -273,7 +273,7 @@ def record_payment_cancellation(
         PaymentStatus.REFUNDED,
     }:
         raise PaymentProcessingError(
-            "A successful payment cannot be cancelled; it must be refunded."
+            "A successful payment cannot be cancelled; it must be refunded.",
         )
 
     if payment.status == PaymentStatus.CANCELLED:
@@ -284,7 +284,7 @@ def record_payment_cancellation(
         PaymentStatus.PROCESSING,
     }:
         raise PaymentProcessingError(
-            "The payment cannot be cancelled from its current state."
+            "The payment cannot be cancelled from its current state.",
         )
 
     payment.status = PaymentStatus.CANCELLED

@@ -11,9 +11,9 @@ from web.models.audit_log import AuditLog
 # ==================================================
 
 def test_login_establishes_fresh_session_and_records_audit(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(user_factory)
 
@@ -35,7 +35,7 @@ def test_login_establishes_fresh_session_and_records_audit(
         select(AuditLog).where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.login.succeeded",
-        )
+        ),
     )
 
     assert event is not None
@@ -46,13 +46,13 @@ def test_login_establishes_fresh_session_and_records_audit(
         assert browser_session.get("_fresh") is True
 
         assert browser_session.get(
-            "_password_hash_fingerprint"
+            "_password_hash_fingerprint",
         )
 
 
 def test_login_rejects_external_next_redirect(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
 
@@ -68,8 +68,8 @@ def test_login_rejects_external_next_redirect(
 
 
 def test_failed_login_uses_generic_message_and_records_anonymous_audit(
-        client,
-        db_session,
+    client,
+    db_session,
 ):
     response = client.post(
         "/login",
@@ -92,7 +92,7 @@ def test_failed_login_uses_generic_message_and_records_anonymous_audit(
         select(AuditLog).where(
             AuditLog.action == "auth.login.failed",
             AuditLog.actor_user_id.is_(None),
-        )
+        ),
     )
 
     assert event is not None
@@ -108,8 +108,8 @@ def test_failed_login_uses_generic_message_and_records_anonymous_audit(
 # ==================================================
 
 def test_reauthentication_requires_correct_password_and_refreshes_session(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     user = make_verified_user(user_factory)
 
@@ -165,9 +165,9 @@ def test_reauthentication_requires_correct_password_and_refreshes_session(
 # ==================================================
 
 def test_logout_clears_session_and_records_audit(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(user_factory)
 
@@ -193,16 +193,16 @@ def test_logout_clears_session_and_records_audit(
         select(AuditLog).where(
             AuditLog.actor_user_id == user.id,
             AuditLog.action == "auth.logout.succeeded",
-        )
+        ),
     )
 
     assert event is not None
 
 
 def test_logout_does_not_succeed_when_audit_commit_fails(
-        client,
-        user_factory,
-        monkeypatch,
+    client,
+    user_factory,
+    monkeypatch,
 ):
     user = make_verified_user(user_factory)
 
@@ -229,9 +229,9 @@ def test_logout_does_not_succeed_when_audit_commit_fails(
 
 
 def test_session_version_change_invalidates_existing_session(
-        client,
-        user_factory,
-        db_session,
+    client,
+    user_factory,
+    db_session,
 ):
     user = make_verified_user(user_factory)
 
@@ -242,15 +242,15 @@ def test_session_version_change_invalidates_existing_session(
 
     # Confirm the browser has the original version.
     with client.session_transaction() as browser_session:
-        assert browser_session["_session_version"]== original_version
+        assert browser_session["_session_version"] == original_version
 
     # Simulate a security event in another session.
     db_session.execute(
         update(User)
         .where(User.id == user.id)
         .values(
-            session_version=User.session_version + 1
-        )
+            session_version=User.session_version + 1,
+        ),
     )
 
     db_session.commit()
@@ -260,8 +260,8 @@ def test_session_version_change_invalidates_existing_session(
 
     updated_version = db_session.scalar(
         select(User.session_version).where(
-            User.id == user.id
-        )
+            User.id == user.id,
+        ),
     )
 
     assert updated_version == original_version + 1

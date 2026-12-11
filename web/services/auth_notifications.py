@@ -16,14 +16,14 @@ from web.services.mailjet_api import send_transactional_email
 
 
 def _render_auth_email(
-        *,
-        eyebrow: str,
-        heading: str,
-        intro: str,
-        button_label: str,
-        action_url: str,
-        note: str,
-        footer_message: str,
+    *,
+    eyebrow: str,
+    heading: str,
+    intro: str,
+    button_label: str,
+    action_url: str,
+    note: str,
+    footer_message: str,
 ) -> str:
     """Render a branded, email-client-friendly authentication email."""
 
@@ -256,10 +256,10 @@ def _render_auth_email(
 
 
 def queue_password_reset_notification(
-        *,
-        user,
-        destination: str,
-        raw_token: str,
+    *,
+    user,
+    destination: str,
+    raw_token: str,
 ) -> Notification:
     """
     Queue an encrypted password-reset email.
@@ -270,9 +270,9 @@ def queue_password_reset_notification(
     ]
 
     encrypted_token = Fernet(
-        key.encode("ascii")
+        key.encode("ascii"),
     ).encrypt(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).decode("ascii")
 
     notification = Notification(
@@ -296,11 +296,11 @@ def queue_password_reset_notification(
 
 
 def queue_verification_notification(
-        *,
-        user,
-        purpose: AuthTokenPurpose,
-        destination: str,
-        raw_token: str,
+    *,
+    user,
+    purpose: AuthTokenPurpose,
+    destination: str,
+    raw_token: str,
 ) -> Notification:
     """Queue an encrypted verification token for delivery."""
 
@@ -309,9 +309,9 @@ def queue_verification_notification(
     ]
 
     encrypted_token = Fernet(
-        key.encode("ascii")
+        key.encode("ascii"),
     ).encrypt(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).decode("ascii")
 
     if purpose == AuthTokenPurpose.VERIFY_EMAIL:
@@ -324,7 +324,7 @@ def queue_verification_notification(
 
     else:
         raise ValueError(
-            "Unsupported verification token purpose."
+            "Unsupported verification token purpose.",
         )
 
     notification = Notification(
@@ -348,10 +348,10 @@ def queue_verification_notification(
 
 
 def queue_email_change_notification(
-        *,
-        user,
-        destination: str,
-        raw_token: str,
+    *,
+    user,
+    destination: str,
+    raw_token: str,
 ) -> Notification:
     """Queue an encrypted email-change confirmation."""
 
@@ -360,9 +360,9 @@ def queue_email_change_notification(
     ]
 
     encrypted_token = Fernet(
-        key.encode("ascii")
+        key.encode("ascii"),
     ).encrypt(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).decode("ascii")
 
     notification = Notification(
@@ -386,11 +386,11 @@ def queue_email_change_notification(
 
 
 def queue_email_recovery_notification(
-        *,
-        user,
-        destination: str,
-        raw_token: str,
-        proposed_email: str,
+    *,
+    user,
+    destination: str,
+    raw_token: str,
+    proposed_email: str,
 ) -> Notification:
     """Queue an encrypted email-change recovery notification."""
 
@@ -399,9 +399,9 @@ def queue_email_recovery_notification(
     ]
 
     encrypted_token = Fernet(
-        key.encode("ascii")
+        key.encode("ascii"),
     ).encrypt(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).decode("ascii")
 
     notification = Notification(
@@ -434,7 +434,7 @@ def handle_auth_email_notification(notification) -> str | None:
 
     if notification.channel != NotificationChannel.EMAIL:
         raise ValueError(
-            "This handler only supports email notifications."
+            "This handler only supports email notifications.",
         )
 
     payload = notification.payload or {}
@@ -443,7 +443,7 @@ def handle_auth_email_notification(notification) -> str | None:
 
     if not isinstance(encrypted_token, str):
         raise ValueError(
-            "Authentication notification has no encrypted token."
+            "Authentication notification has no encrypted token.",
         )
 
     key = current_app.config[
@@ -451,16 +451,16 @@ def handle_auth_email_notification(notification) -> str | None:
     ]
 
     raw_token = Fernet(
-        key.encode("ascii")
+        key.encode("ascii"),
     ).decrypt(
-        encrypted_token.encode("ascii")
+        encrypted_token.encode("ascii"),
     ).decode("ascii")
 
     base_url = current_app.config.get("PUBLIC_BASE_URL")
 
     if not base_url:
         raise RuntimeError(
-            "PUBLIC_BASE_URL must be configured for email delivery."
+            "PUBLIC_BASE_URL must be configured for email delivery.",
         )
 
     base_url = base_url.rstrip("/")
@@ -468,8 +468,8 @@ def handle_auth_email_notification(notification) -> str | None:
     if notification.template_key == "auth.password_reset":
 
         endpoint = (
-                "/password-reset/"
-                + quote(raw_token, safe="")
+            "/password-reset/"
+            + quote(raw_token, safe="")
         )
 
         subject = "Reset your Tutor Tim password"
@@ -502,8 +502,8 @@ def handle_auth_email_notification(notification) -> str | None:
     elif notification.template_key == "auth.verify_email":
 
         endpoint = (
-                "/verify-email?"
-                + urlencode({"token": raw_token})
+            "/verify-email?"
+            + urlencode({"token": raw_token})
         )
 
         subject = "Verify your Tutor Tim email address"
@@ -536,8 +536,8 @@ def handle_auth_email_notification(notification) -> str | None:
     elif notification.template_key == "auth.change_email":
 
         endpoint = (
-                "/confirm-email-change?"
-                + urlencode({"token": raw_token})
+            "/confirm-email-change?"
+            + urlencode({"token": raw_token})
         )
 
         subject = "Confirm your new Tutor Tim email address"
@@ -578,8 +578,8 @@ def handle_auth_email_notification(notification) -> str | None:
     elif notification.template_key == "auth.email_change_recovery":
 
         endpoint = (
-                "/recover-email-change?"
-                + urlencode({"token": raw_token})
+            "/recover-email-change?"
+            + urlencode({"token": raw_token})
         )
 
         proposed_email = payload.get("proposed_email", "")
@@ -622,7 +622,7 @@ def handle_auth_email_notification(notification) -> str | None:
     else:
         raise ValueError(
             f"Unsupported authentication notification: "
-            f"{notification.template_key!r}"
+            f"{notification.template_key!r}",
         )
 
     message_id = send_transactional_email(
@@ -652,10 +652,10 @@ def handle_auth_sms_notification(notification) -> str | None:
 
     if notification.channel != NotificationChannel.SMS:
         raise ValueError(
-            "This handler only supports SMS notifications."
+            "This handler only supports SMS notifications.",
         )
 
     raise RuntimeError(
         "SMS delivery is not implemented. Configure an SMS provider "
-        "before queuing SMS notifications."
+        "before queuing SMS notifications.",
     )

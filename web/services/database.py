@@ -22,14 +22,14 @@ def get_constraint_name(error):
 
 
 def commit_session(
-        *,
-        success_message: str | None = None,
-        error_message: str | None = "Unable to save your changes. Please try again.",
-        integrity_error_message: str | None = None,
-        debug_message: str = "Database transaction failed.",
-        integrity_debug_message: str | None = None,
-        success_category: str = "success",
-        error_category: str = "error",
+    *,
+    success_message: str | None = None,
+    error_message: str | None = "Unable to save your changes. Please try again.",
+    integrity_error_message: str | None = None,
+    debug_message: str = "Database transaction failed.",
+    integrity_debug_message: str | None = None,
+    success_category: str = "success",
+    error_category: str = "error",
 ) -> bool:
     """Flush and commit the current session, rolling back on DB errors.
 

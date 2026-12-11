@@ -8,7 +8,11 @@ from typing import Any
 from sqlalchemy import and_, or_, select, update
 
 from web import db
-from web.models.notification import Notification, NotificationStatus, NotificationChannel
+from web.models.notification import (
+    Notification,
+    NotificationStatus,
+    NotificationChannel,
+)
 from web.models.outbox import OutboxEvent, OutboxStatus
 from web.models.payment import PaymentWebhookEvent, PaymentWebhookStatus
 
@@ -30,10 +34,10 @@ def _now() -> datetime:
 
 
 def _retry_delay(
-        attempts: int,
-        *,
-        base_seconds: int = DEFAULT_BASE_RETRY_SECONDS,
-        max_seconds: int = DEFAULT_MAX_RETRY_SECONDS,
+    attempts: int,
+    *,
+    base_seconds: int = DEFAULT_BASE_RETRY_SECONDS,
+    max_seconds: int = DEFAULT_MAX_RETRY_SECONDS,
 ) -> int:
     exponent = max(0, attempts - 1)
     delay = min(max_seconds, base_seconds * (2 ** exponent))
@@ -59,19 +63,19 @@ def _validate_lease_seconds(lease_seconds: int) -> None:
 
 
 def _claim_rows(
-        model: type,
-        *,
-        batch_size: int,
-        lease_seconds: int,
-        worker_id: str,
-        pending_status: Any,
-        processing_status: Any,
-        terminal_status: Any,
-        schedule_field: str,
-        creation_field: str,
-        not_before_field: str | None = None,
-        terminal_timestamp_field: str | None,
-        additional_filter: Any | None = None,
+    model: type,
+    *,
+    batch_size: int,
+    lease_seconds: int,
+    worker_id: str,
+    pending_status: Any,
+    processing_status: Any,
+    terminal_status: Any,
+    schedule_field: str,
+    creation_field: str,
+    not_before_field: str | None = None,
+    terminal_timestamp_field: str | None,
+    additional_filter: Any | None = None,
 ) -> list[tuple[Any, str]]:
     """
     Claim ready items and reclaim expired leases.
@@ -112,7 +116,7 @@ def _claim_rows(
                 or_(
                     not_before_column.is_(None),
                     not_before_column <= now,
-                )
+                ),
             ]
             if not_before_column is not None
             else []
@@ -174,10 +178,10 @@ def _claim_rows(
 
 
 def claim_outbox_events(
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> list[tuple[OutboxEvent, str]]:
     return _claim_rows(
         OutboxEvent,
@@ -194,10 +198,10 @@ def claim_outbox_events(
 
 
 def claim_payment_webhooks(
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> list[tuple[PaymentWebhookEvent, str]]:
     return _claim_rows(
         PaymentWebhookEvent,
@@ -214,18 +218,18 @@ def claim_payment_webhooks(
 
 
 def claim_notifications(
-        *,
-        worker_id: str,
-        batch_size: int = 10,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
-        channel: NotificationChannel | None = None,
-        template_keys: tuple[str, ...] | None = None,
+    *,
+    worker_id: str,
+    batch_size: int = 10,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    channel: NotificationChannel | None = None,
+    template_keys: tuple[str, ...] | None = None,
 ) -> list[tuple[Notification, str]]:
     filters = []
 
     if channel is not None:
         filters.append(
-            Notification.channel == channel
+            Notification.channel == channel,
         )
 
     if template_keys is not None:
@@ -235,7 +239,7 @@ def claim_notifications(
             return []
 
         filters.append(
-            Notification.template_key.in_(template_keys)
+            Notification.template_key.in_(template_keys),
         )
 
     additional_filter = (
@@ -261,17 +265,17 @@ def claim_notifications(
 
 
 def _get_owned_row(
-        model: type,
-        *,
-        row_id: int,
-        lease_token: str,
-        expected_status: Any,
+    model: type,
+    *,
+    row_id: int,
+    lease_token: str,
+    expected_status: Any,
 ) -> Any:
     row = db.session.scalar(
         select(model)
         .where(model.id == row_id)
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if (
@@ -287,12 +291,12 @@ def _get_owned_row(
 
 
 def _renew_lease(
-        model: type,
-        *,
-        row_id: int,
-        lease_token: str,
-        lease_seconds: int,
-        expected_status: Any,
+    model: type,
+    *,
+    row_id: int,
+    lease_token: str,
+    lease_seconds: int,
+    expected_status: Any,
 ) -> None:
     _validate_lease_seconds(lease_seconds)
 
@@ -308,10 +312,10 @@ def _renew_lease(
 
 
 def renew_outbox_lease(
-        event_id: int,
-        lease_token: str,
-        *,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    event_id: int,
+    lease_token: str,
+    *,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> None:
     _renew_lease(
         OutboxEvent,
@@ -323,10 +327,10 @@ def renew_outbox_lease(
 
 
 def renew_webhook_lease(
-        event_id: int,
-        lease_token: str,
-        *,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    event_id: int,
+    lease_token: str,
+    *,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> None:
     _renew_lease(
         PaymentWebhookEvent,
@@ -338,10 +342,10 @@ def renew_webhook_lease(
 
 
 def renew_notification_lease(
-        notification_id: int,
-        lease_token: str,
-        *,
-        lease_seconds: int = DEFAULT_LEASE_SECONDS,
+    notification_id: int,
+    lease_token: str,
+    *,
+    lease_seconds: int = DEFAULT_LEASE_SECONDS,
 ) -> None:
     _renew_lease(
         Notification,
@@ -359,8 +363,8 @@ def _clear_lease(row: Any) -> None:
 
 
 def complete_outbox_event(
-        event_id: int,
-        lease_token: str,
+    event_id: int,
+    lease_token: str,
 ) -> None:
     row = _get_owned_row(
         OutboxEvent,
@@ -378,10 +382,10 @@ def complete_outbox_event(
 
 
 def complete_notification(
-        notification_id: int,
-        lease_token: str,
-        *,
-        provider_message_id: str | None = None,
+    notification_id: int,
+    lease_token: str,
+    *,
+    provider_message_id: str | None = None,
 ) -> None:
     row = _get_owned_row(
         Notification,
@@ -400,16 +404,16 @@ def complete_notification(
 
 
 def _retry(
-        model: type,
-        *,
-        row_id: int,
-        lease_token: str,
-        expected_status: Any,
-        pending_status: Any,
-        terminal_status: Any,
-        schedule_field: str,
-        error: str,
-        terminal_timestamp_field: str | None,
+    model: type,
+    *,
+    row_id: int,
+    lease_token: str,
+    expected_status: Any,
+    pending_status: Any,
+    terminal_status: Any,
+    schedule_field: str,
+    error: str,
+    terminal_timestamp_field: str | None,
 ) -> bool:
     """
     Release a failed item.
@@ -451,9 +455,9 @@ def _retry(
 
 
 def retry_outbox_event(
-        event_id: int,
-        lease_token: str,
-        error: str,
+    event_id: int,
+    lease_token: str,
+    error: str,
 ) -> bool:
     return _retry(
         OutboxEvent,
@@ -469,9 +473,9 @@ def retry_outbox_event(
 
 
 def retry_payment_webhook(
-        event_id: int,
-        lease_token: str,
-        error: str,
+    event_id: int,
+    lease_token: str,
+    error: str,
 ) -> bool:
     return _retry(
         PaymentWebhookEvent,
@@ -487,9 +491,9 @@ def retry_payment_webhook(
 
 
 def retry_notification(
-        notification_id: int,
-        lease_token: str,
-        error: str,
+    notification_id: int,
+    lease_token: str,
+    error: str,
 ) -> bool:
     return _retry(
         Notification,
@@ -505,9 +509,9 @@ def retry_notification(
 
 
 def load_payment_webhook_for_processing(
-        *,
-        event_id: int,
-        lease_token: str,
+    *,
+    event_id: int,
+    lease_token: str,
 ) -> PaymentWebhookEvent:
     """
     Load a webhook without locking its row for the duration of processing.
@@ -519,7 +523,7 @@ def load_payment_webhook_for_processing(
     event = db.session.scalar(
         select(PaymentWebhookEvent)
         .where(PaymentWebhookEvent.id == event_id)
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if (
@@ -530,20 +534,20 @@ def load_payment_webhook_for_processing(
             or event.lease_expires_at <= _now()
     ):
         raise LeaseLostError(
-            "The worker no longer owns this payment webhook."
+            "The worker no longer owns this payment webhook.",
         )
 
     if event.signature_verified_at is None:
         raise QueueLeaseError(
-            "An unverified webhook cannot be processed."
+            "An unverified webhook cannot be processed.",
         )
 
     return event
 
 
 def complete_payment_webhook(
-        event_id: int,
-        lease_token: str,
+    event_id: int,
+    lease_token: str,
 ) -> None:
     """
     Acknowledge a webhook only if the worker still owns a live lease.
@@ -577,7 +581,7 @@ def complete_payment_webhook(
 
     if result.rowcount != 1:
         raise LeaseLostError(
-            "The webhook lease expired or was claimed by another worker."
+            "The webhook lease expired or was claimed by another worker.",
         )
 
     db.session.flush()

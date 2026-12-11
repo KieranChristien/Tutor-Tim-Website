@@ -4,7 +4,11 @@ import pytest
 from sqlalchemy import func, select
 
 from web import db
-from web.models.payment import PaymentProvider, PaymentWebhookEvent, PaymentWebhookStatus
+from web.models.payment import (
+    PaymentProvider,
+    PaymentWebhookEvent,
+    PaymentWebhookStatus,
+)
 from web.services.payment_webhooks import (
     VerifiedWebhook,
     WebhookConflictError,
@@ -13,12 +17,12 @@ from web.services.payment_webhooks import (
 
 
 def make_verified(
-        *,
-        provider=PaymentProvider.PAYFAST,
-        event_id="evt-1",
-        event_type="payment.success",
-        raw_body=b'{"id":"evt-1"}',
-        payload=None
+    *,
+    provider=PaymentProvider.PAYFAST,
+    event_id="evt-1",
+    event_type="payment.success",
+    raw_body=b'{"id":"evt-1"}',
+    payload=None,
 ):
     return VerifiedWebhook(
         provider=provider,
@@ -32,7 +36,7 @@ def make_verified(
 def test_persist_verified_webhook_stores_hash_and_pending_state():
     raw = b'{"event":"payment.success","id":"evt-1"}'
     event, created = persist_verified_webhook(
-        make_verified(raw_body=raw, payload={"event": "payment.success", "id": "evt-1"})
+        make_verified(raw_body=raw, payload={"event": "payment.success", "id": "evt-1"}),
     )
     assert created is True
     assert event.status == PaymentWebhookStatus.PENDING
@@ -59,10 +63,10 @@ def test_reused_provider_event_id_with_different_raw_body_conflicts():
 
 def test_same_event_id_from_different_providers_is_distinct():
     paypal, _ = persist_verified_webhook(
-        make_verified(provider=PaymentProvider.PAYPAL, raw_body=b'{"id":1}')
+        make_verified(provider=PaymentProvider.PAYPAL, raw_body=b'{"id":1}'),
     )
     payfast, created = persist_verified_webhook(
-        make_verified(provider=PaymentProvider.PAYFAST, raw_body=b'{"id":1}')
+        make_verified(provider=PaymentProvider.PAYFAST, raw_body=b'{"id":1}'),
     )
     assert created is True
     assert paypal.id != payfast.id

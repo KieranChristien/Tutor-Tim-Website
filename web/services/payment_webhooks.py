@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timezone
-from typing import Any
 
 from sqlalchemy import select
 
@@ -18,13 +17,13 @@ class VerifiedWebhook:
     """Marker object created only by a successful provider verification step."""
 
     def __init__(
-            self,
-            *,
-            provider: PaymentProvider,
-            provider_event_id: str,
-            event_type: str,
-            raw_body: bytes,
-            payload: dict,
+        self,
+        *,
+        provider: PaymentProvider,
+        provider_event_id: str,
+        event_type: str,
+        raw_body: bytes,
+        payload: dict,
     ) -> None:
         self.provider = provider
         self.provider_event_id = provider_event_id
@@ -102,7 +101,7 @@ def persist_verified_webhook(
             PaymentWebhookEvent.provider_event_id == provider_event_id,
         )
         .with_for_update()
-        .execution_options(populate_existing=True)
+        .execution_options(populate_existing=True),
     )
 
     if existing is not None:
@@ -111,7 +110,7 @@ def persist_verified_webhook(
                 or existing.event_type != event_type
         ):
             raise WebhookConflictError(
-                "The provider reused an event ID with different content."
+                "The provider reused an event ID with different content.",
             )
 
         return existing, False

@@ -19,7 +19,7 @@ def test_bad_request_returns_400(client):
 
 def test_unknown_route_returns_404(client):
     response = client.get(
-        "/this-route-does-not-exist"
+        "/this-route-does-not-exist",
     )
 
     assert response.status_code == 404
@@ -87,9 +87,9 @@ def test_rate_limit_returns_429(client):
 # --------------------------------------------------
 
 def test_internal_server_error_returns_500(
-        client,
-        app,
-        monkeypatch,
+    client,
+    app,
+    monkeypatch,
 ):
     # Flask normally propagates exceptions when TESTING=True.
     # Disable propagation so the registered 500 handler runs.
@@ -100,7 +100,7 @@ def test_internal_server_error_returns_500(
     )
 
     response = client.get(
-        "/_test/errors/internal"
+        "/_test/errors/internal",
     )
 
     assert response.status_code == 500

@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
 
 from web import db
 from web.models.notification import NotificationStatus
@@ -33,13 +32,17 @@ def _webhook():
             event_type="payment.success",
             raw_body=b'{"id":"lease-event-1"}',
             payload={"id": "lease-event-1"},
-        )
+        ),
     )[0]
 
 
 def test_claim_outbox_sets_worker_token_expiry_and_attempt(outbox_factory):
     event = outbox_factory()
-    claimed = leases.claim_outbox_events(worker_id="worker-a", batch_size=1, lease_seconds=30)
+    claimed = leases.claim_outbox_events(
+        worker_id="worker-a",
+        batch_size=1,
+        lease_seconds=30,
+    )
     assert len(claimed) == 1
     claimed_event, token = claimed[0]
     assert claimed_event.id == event.id
@@ -59,8 +62,8 @@ def test_claim_does_not_claim_future_available_outbox_event(outbox_factory):
 
 
 def test_expired_outbox_lease_is_reclaimed_with_new_token(
-        outbox_factory,
-        monkeypatch,
+    outbox_factory,
+    monkeypatch,
 ):
     event = outbox_factory()
 
@@ -86,8 +89,8 @@ def test_expired_outbox_lease_is_reclaimed_with_new_token(
 
 
 def test_final_expired_attempt_is_dead_lettered(
-        outbox_factory,
-        monkeypatch,
+    outbox_factory,
+    monkeypatch,
 ):
     event = outbox_factory(max_attempts=1)
 
@@ -110,7 +113,11 @@ def test_final_expired_attempt_is_dead_lettered(
 
 def test_renew_extends_outbox_lease(outbox_factory):
     event = outbox_factory()
-    _, token = leases.claim_outbox_events(worker_id="worker-a", batch_size=1, lease_seconds=10)[0]
+    _, token = leases.claim_outbox_events(
+        worker_id="worker-a",
+        batch_size=1,
+        lease_seconds=10,
+    )[0]
     original_expiry = event.lease_expires_at
     leases.renew_outbox_lease(event.id, token, lease_seconds=30)
     assert event.lease_expires_at > original_expiry
@@ -124,8 +131,8 @@ def test_renew_rejects_wrong_token(outbox_factory):
 
 
 def test_renew_rejects_expired_lease(
-        outbox_factory,
-        monkeypatch,
+    outbox_factory,
+    monkeypatch,
 ):
     event = outbox_factory()
 
@@ -181,7 +188,7 @@ def test_retry_dead_letters_final_attempt(outbox_factory):
 
 def test_notification_cannot_be_claimed_before_scheduled_at(notification_factory):
     notification = notification_factory(
-        scheduled_at=datetime.now(timezone.utc) + timedelta(hours=1)
+        scheduled_at=datetime.now(timezone.utc) + timedelta(hours=1),
     )
     assert leases.claim_notifications(worker_id="worker-a", batch_size=1) == []
     assert notification.status == NotificationStatus.PENDING
@@ -199,13 +206,19 @@ def test_notification_retry_preserves_scheduled_at(notification_factory, monkeyp
     assert notification.last_error == "mail server down"
 
 
-def test_notification_claim_and_completion_persist_provider_message_id(notification_factory):
+def test_notification_claim_and_completion_persist_provider_message_id(
+    notification_factory,
+):
     notification = notification_factory()
     claimed = leases.claim_notifications(worker_id="mailer", batch_size=1)
     assert claimed[0][0].id == notification.id
     _, token = claimed[0]
     assert notification.status == NotificationStatus.SENDING
-    leases.complete_notification(notification.id, token, provider_message_id="provider-msg-123")
+    leases.complete_notification(
+        notification.id,
+        token,
+        provider_message_id="provider-msg-123",
+    )
     assert notification.status == NotificationStatus.SENT
     assert notification.provider_message_id == "provider-msg-123"
     assert notification.sent_at is not None
@@ -214,8 +227,13 @@ def test_notification_claim_and_completion_persist_provider_message_id(notificat
 
 def test_webhook_claim_load_and_completion_requires_verified_event():
     event = _webhook()
-    _, token = leases.claim_payment_webhooks(worker_id="webhook-worker", batch_size=1)[0]
-    loaded = leases.load_payment_webhook_for_processing(event_id=event.id, lease_token=token)
+    _, token = leases.claim_payment_webhooks(worker_id="webhook-worker", batch_size=1)[
+        0
+    ]
+    loaded = leases.load_payment_webhook_for_processing(
+        event_id=event.id,
+        lease_token=token,
+    )
     assert loaded.id == event.id
     leases.complete_payment_webhook(event.id, token)
     assert event.status == PaymentWebhookStatus.PROCESSED
@@ -227,7 +245,10 @@ def test_webhook_load_rejects_wrong_token():
     event = _webhook()
     leases.claim_payment_webhooks(worker_id="webhook-worker", batch_size=1)
     with pytest.raises(leases.LeaseLostError):
-        leases.load_payment_webhook_for_processing(event_id=event.id, lease_token="wrong")
+        leases.load_payment_webhook_for_processing(
+            event_id=event.id,
+            lease_token="wrong",
+        )
 
 
 def test_claim_validates_arguments(outbox_factory):
@@ -246,14 +267,18 @@ def test_worker_id_length_is_limited(outbox_factory):
         leases.claim_outbox_events(worker_id="w" * 101)
 
 
-def test_completion_refreshes_lease_after_heartbeat_renewal(app, outbox_factory, monkeypatch):
+def test_completion_refreshes_lease_after_heartbeat_renewal(
+    app,
+    outbox_factory,
+    monkeypatch,
+):
     """A long-running worker must complete using the renewed DB lease value."""
     base = datetime.now(timezone.utc) + timedelta(seconds=1)
     clock = [base]
     monkeypatch.setattr(leases, "_now", lambda: clock[0])
     event = outbox_factory()
     _, token = leases.claim_outbox_events(
-        worker_id="worker-a", batch_size=1, lease_seconds=5
+        worker_id="worker-a", batch_size=1, lease_seconds=5,
     )[0]
     db.session.commit()
     # Reload after commit so this session now holds a non-expired ORM object
@@ -276,8 +301,14 @@ def test_completion_refreshes_lease_after_heartbeat_renewal(app, outbox_factory,
 def test_final_webhook_retry_becomes_dead_letter():
     event = _webhook()
     event.max_attempts = 1
-    _, token = leases.claim_payment_webhooks(worker_id="webhook-worker", batch_size=1)[0]
-    assert leases.retry_payment_webhook(event.id, token, "provider payload invalid") is False
+    _, token = leases.claim_payment_webhooks(worker_id="webhook-worker", batch_size=1)[
+        0
+    ]
+    assert leases.retry_payment_webhook(
+        event.id,
+        token,
+        "provider payload invalid",
+    ) is False
     assert event.status == PaymentWebhookStatus.DEAD_LETTER
     assert event.dead_lettered_at is not None
     assert event.lease_token is None

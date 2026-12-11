@@ -7,19 +7,19 @@ from sqlalchemy.exc import IntegrityError
 from web import db
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.calendar import CalendarConnection, CalendarProvider
-from web.models.notification import Notification, NotificationChannel, NotificationStatus
-from web.models.outbox import OutboxEvent, OutboxStatus
-from web.models.package import Package, StudentPackage, StudentPackageStatus
+from web.models.notification import (
+    Notification,
+    NotificationChannel,
+    NotificationStatus,
+)
+from web.models.outbox import OutboxStatus
+from web.models.package import StudentPackageStatus
 from web.models.payment import (
-    Payment,
-    PaymentMethod,
-    PaymentProvider,
     PaymentRefund,
     PaymentRefundStatus,
     PaymentStatus,
 )
 from web.models.review import Review, ReviewModerationStatus
-from web.models.user import User, UserRole
 
 
 def test_user_name_must_not_be_blank(user_factory):
@@ -56,7 +56,7 @@ def test_package_lesson_count_must_be_positive(package_factory):
 
 def test_student_package_balance_must_not_exceed_granted(student_package_factory):
     package = student_package_factory(
-        status=StudentPackageStatus.ACTIVE, credits_granted=3, credits_remaining=3
+        status=StudentPackageStatus.ACTIVE, credits_granted=3, credits_remaining=3,
     )
     package.credits_remaining = 4
     with pytest.raises(IntegrityError):
@@ -64,9 +64,11 @@ def test_student_package_balance_must_not_exceed_granted(student_package_factory
     db.session.rollback()
 
 
-def test_student_package_active_status_requires_positive_balance(student_package_factory):
+def test_student_package_active_status_requires_positive_balance(
+    student_package_factory,
+):
     package = student_package_factory(
-        status=StudentPackageStatus.ACTIVE, credits_granted=3, credits_remaining=3
+        status=StudentPackageStatus.ACTIVE, credits_granted=3, credits_remaining=3,
     )
     package.credits_remaining = 0
     with pytest.raises(IntegrityError):
@@ -91,16 +93,22 @@ def test_payment_amount_must_be_positive(student_package_factory, payment_factor
 
 
 def test_only_one_active_payment_can_exist_for_a_student_package(
-    student_package_factory, payment_factory
+    student_package_factory, payment_factory,
 ):
     student_package = student_package_factory()
     payment_factory(student_package=student_package, idempotency_key="active-payment-1")
     with pytest.raises(IntegrityError):
-        payment_factory(student_package=student_package, idempotency_key="active-payment-2")
+        payment_factory(
+            student_package=student_package,
+            idempotency_key="active-payment-2",
+        )
     db.session.rollback()
 
 
-def test_payment_status_requires_paid_at_for_success(student_package_factory, payment_factory):
+def test_payment_status_requires_paid_at_for_success(
+    student_package_factory,
+    payment_factory,
+):
     payment = payment_factory(student_package=student_package_factory())
     payment.status = PaymentStatus.SUCCEEDED
     payment.paid_at = None

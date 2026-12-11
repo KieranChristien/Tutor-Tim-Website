@@ -33,13 +33,13 @@ def issue_email_verification_token(user):
 
 def find_token(raw_token):
     token_hash = hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
 
     return db.session.scalar(
         select(AuthToken).where(
             AuthToken.token_hash == token_hash,
-        )
+        ),
     )
 
 
@@ -48,7 +48,7 @@ def find_token(raw_token):
 # ==================================================
 
 def test_auth_token_stores_hash_instead_of_raw_token(
-        user_factory,
+    user_factory,
 ):
     user = user_factory(
         email="token-storage@example.test",
@@ -61,7 +61,7 @@ def test_auth_token_stores_hash_instead_of_raw_token(
     assert token is not None
 
     expected_hash = hashlib.sha256(
-        raw_token.encode("ascii")
+        raw_token.encode("ascii"),
     ).hexdigest()
 
     assert token.token_hash == expected_hash
@@ -76,7 +76,7 @@ def test_auth_token_stores_hash_instead_of_raw_token(
 
 
 def test_issued_token_is_valid_before_expiration(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -97,7 +97,7 @@ def test_issued_token_is_valid_before_expiration(
 
 
 def test_inspecting_token_does_not_consume_it(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -127,7 +127,7 @@ def test_inspecting_token_does_not_consume_it(
 # ==================================================
 
 def test_auth_token_is_rejected_for_wrong_purpose(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -154,7 +154,7 @@ def test_auth_token_is_rejected_for_wrong_purpose(
 
 
 def test_wrong_purpose_does_not_prevent_correct_token_usage(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -181,7 +181,7 @@ def test_wrong_purpose_does_not_prevent_correct_token_usage(
 # ==================================================
 
 def test_expired_auth_token_cannot_be_inspected(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -208,7 +208,7 @@ def test_expired_auth_token_cannot_be_inspected(
 
 
 def test_expired_auth_token_cannot_be_consumed(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -234,7 +234,7 @@ def test_expired_auth_token_cannot_be_consumed(
 
 
 def test_zero_or_negative_token_lifetime_is_rejected(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -256,7 +256,7 @@ def test_zero_or_negative_token_lifetime_is_rejected(
 # ==================================================
 
 def test_revoked_auth_token_cannot_be_inspected(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -279,7 +279,7 @@ def test_revoked_auth_token_cannot_be_inspected(
 
 
 def test_revoked_auth_token_cannot_be_consumed(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -301,7 +301,7 @@ def test_revoked_auth_token_cannot_be_consumed(
 
 
 def test_issuing_new_token_revokes_previous_outstanding_token(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -339,7 +339,7 @@ def test_issuing_new_token_revokes_previous_outstanding_token(
 # ==================================================
 
 def test_auth_token_can_only_be_consumed_once(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -364,7 +364,7 @@ def test_auth_token_can_only_be_consumed_once(
 
 
 def test_used_auth_token_cannot_be_inspected(
-        user_factory,
+    user_factory,
 ):
     user = user_factory()
 
@@ -399,7 +399,7 @@ def test_used_auth_token_cannot_be_inspected(
     ],
 )
 def test_malformed_token_cannot_be_inspected(
-        raw_token,
+    raw_token,
 ):
     assert inspect_auth_token(
         raw_token=raw_token,
@@ -417,7 +417,7 @@ def test_malformed_token_cannot_be_inspected(
     ],
 )
 def test_malformed_token_cannot_be_consumed(
-        raw_token,
+    raw_token,
 ):
     with pytest.raises(InvalidAuthTokenError):
         consume_auth_token(

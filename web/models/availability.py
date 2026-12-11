@@ -14,7 +14,6 @@ from sqlalchemy import (
     column,
     extract,
     func,
-    text,
     true,
 )
 from sqlalchemy.dialects.postgresql import ExcludeConstraint

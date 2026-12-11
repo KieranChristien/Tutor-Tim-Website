@@ -29,13 +29,13 @@ def user_factory(db_session):
     sequence = count(1)
 
     def make_user(
-            *,
-            role: UserRole = UserRole.STUDENT,
-            name: str | None = None,
-            email: str | None = None,
-            phone_number: str | None = None,
-            is_active: bool = True,
-            timezone_name: str = "Africa/Johannesburg",
+        *,
+        role: UserRole = UserRole.STUDENT,
+        name: str | None = None,
+        email: str | None = None,
+        phone_number: str | None = None,
+        is_active: bool = True,
+        timezone_name: str = "Africa/Johannesburg",
     ) -> User:
         number = next(sequence)
 
@@ -70,11 +70,11 @@ def lesson_type_factory(db_session):
     sequence = count(1)
 
     def make_lesson_type(
-            *,
-            name: str | None = None,
-            duration_minutes: int = 60,
-            slot_interval_minutes: int = 60,
-            is_active: bool = True,
+        *,
+        name: str | None = None,
+        duration_minutes: int = 60,
+        slot_interval_minutes: int = 60,
+        is_active: bool = True,
     ) -> LessonType:
         number = next(sequence)
 
@@ -102,13 +102,13 @@ def package_factory(db_session, lesson_type_factory):
     sequence = count(1)
 
     def make_package(
-            *,
-            lesson_type: LessonType | None = None,
-            name: str | None = None,
-            lesson_count: int = 5,
-            price: Decimal = Decimal("500.00"),
-            currency: str = "EUR",
-            is_active: bool = True,
+        *,
+        lesson_type: LessonType | None = None,
+        name: str | None = None,
+        lesson_count: int = 5,
+        price: Decimal = Decimal("500.00"),
+        currency: str = "EUR",
+        is_active: bool = True,
     ) -> Package:
         number = next(sequence)
 
@@ -138,15 +138,15 @@ def package_factory(db_session, lesson_type_factory):
 @pytest.fixture
 def student_package_factory(db_session, user_factory, package_factory):
     def make_student_package(
-            *,
-            student: User | None = None,
-            package: Package | None = None,
-            credits_granted: int | None = None,
-            credits_remaining: int | None = None,
-            price_paid: Decimal | None = None,
-            currency: str | None = None,
-            status=None,
-            acquisition_idempotency_key: str | None = None,
+        *,
+        student: User | None = None,
+        package: Package | None = None,
+        credits_granted: int | None = None,
+        credits_remaining: int | None = None,
+        price_paid: Decimal | None = None,
+        currency: str | None = None,
+        status=None,
+        acquisition_idempotency_key: str | None = None,
     ) -> StudentPackage:
         from web.models.package import StudentPackageStatus
 
@@ -198,24 +198,24 @@ def payment_factory(db_session, student_package_factory, user_factory):
     sequence = count(1)
 
     def make_payment(
-            *,
-            student_package: StudentPackage | None = None,
-            created_by: User | None = None,
-            provider: PaymentProvider = PaymentProvider.PAYPAL,
-            method: PaymentMethod = PaymentMethod.HOSTED_CHECKOUT,
-            status: PaymentStatus = PaymentStatus.PENDING,
-            amount: Decimal | None = None,
-            currency: str | None = None,
-            refunded_amount: Decimal = Decimal("0.00"),
-            provider_reference: str | None = None,
-            paid_at: datetime | None = None,
-            idempotency_key: str | None = None,
+        *,
+        student_package: StudentPackage | None = None,
+        created_by: User | None = None,
+        provider: PaymentProvider = PaymentProvider.PAYPAL,
+        method: PaymentMethod = PaymentMethod.HOSTED_CHECKOUT,
+        status: PaymentStatus = PaymentStatus.PENDING,
+        amount: Decimal | None = None,
+        currency: str | None = None,
+        refunded_amount: Decimal = Decimal("0.00"),
+        provider_reference: str | None = None,
+        paid_at: datetime | None = None,
+        idempotency_key: str | None = None,
     ) -> Payment:
         number = next(sequence)
 
         student_package = (
-                student_package
-                or student_package_factory()
+            student_package
+            or student_package_factory()
         )
 
         package_student = db_session.get(
@@ -224,9 +224,9 @@ def payment_factory(db_session, student_package_factory, user_factory):
         )
 
         created_by = (
-                created_by
-                or package_student
-                or user_factory()
+            created_by
+            or package_student
+            or user_factory()
         )
 
         payment = Payment(
@@ -267,35 +267,35 @@ def lesson_factory(db_session, user_factory, lesson_type_factory):
     sequence = count(1)
 
     def make_lesson(
-            *,
-            student: User | None = None,
-            created_by: User | None = None,
-            lesson_type: LessonType | None = None,
-            start_at: datetime | None = None,
-            end_at: datetime | None = None,
-            status: LessonStatus = LessonStatus.BOOKED,
+        *,
+        student: User | None = None,
+        created_by: User | None = None,
+        lesson_type: LessonType | None = None,
+        start_at: datetime | None = None,
+        end_at: datetime | None = None,
+        status: LessonStatus = LessonStatus.BOOKED,
     ) -> Lesson:
         number = next(sequence)
 
         student = student or user_factory()
 
         created_by = (
-                created_by
-                or user_factory(role=UserRole.ADMIN)
+            created_by
+            or user_factory(role=UserRole.ADMIN)
         )
 
         lesson_type = lesson_type or lesson_type_factory()
 
         start = (
-                start_at
-                or datetime(
-            2030, 1, 1, 9, 0, tzinfo=timezone.utc
+            start_at
+            or datetime(
+            2030, 1, 1, 9, 0, tzinfo=timezone.utc,
         ) + timedelta(days=number)
         )
 
         end = (
-                end_at
-                or start + timedelta(minutes=lesson_type.duration_minutes)
+            end_at
+            or start + timedelta(minutes=lesson_type.duration_minutes)
         )
 
         lesson = Lesson(
@@ -324,11 +324,11 @@ def outbox_factory(db_session):
     sequence = count(1)
 
     def make_outbox(
-            *,
-            event_type: str = "test.event",
-            event_key: str | None = None,
-            payload: dict | None = None,
-            max_attempts: int = 12,
+        *,
+        event_type: str = "test.event",
+        event_key: str | None = None,
+        payload: dict | None = None,
+        max_attempts: int = 12,
     ) -> OutboxEvent:
         number = next(sequence)
 
@@ -353,11 +353,11 @@ def notification_factory(db_session):
     sequence = count(1)
 
     def make_notification(
-            *,
-            scheduled_at: datetime | None = None,
-            available_at: datetime | None = None,
-            max_attempts: int = 8,
-            idempotency_key: str | None = None,
+        *,
+        scheduled_at: datetime | None = None,
+        available_at: datetime | None = None,
+        max_attempts: int = 8,
+        idempotency_key: str | None = None,
     ) -> Notification:
         number = next(sequence)
 
@@ -392,17 +392,17 @@ def notification_factory(db_session):
 
 @pytest.fixture
 def paid_purchase_factory(
-        db_session,
-        user_factory,
-        package_factory,
-        student_package_factory,
-        payment_factory,
+    db_session,
+    user_factory,
+    package_factory,
+    student_package_factory,
+    payment_factory,
 ):
     sequence = count(1)
 
     def make_paid_purchase(
-            *,
-            price: Decimal = Decimal("500.00"),
+        *,
+        price: Decimal = Decimal("500.00"),
     ):
         from web.models.package import StudentPackageStatus
         from web.services.payment_processing import confirm_payment_success

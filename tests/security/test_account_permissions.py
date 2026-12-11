@@ -5,8 +5,8 @@ from web.models.user import UserRole
 
 
 def test_student_cannot_access_admin_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     student = make_verified_user(
         user_factory,
@@ -21,8 +21,8 @@ def test_student_cannot_access_admin_account(
 
 
 def test_admin_can_access_admin_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     admin = make_verified_user(
         user_factory,
@@ -37,8 +37,8 @@ def test_admin_can_access_admin_account(
 
 
 def test_admin_cannot_access_student_profile(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     admin = make_verified_user(
         user_factory,
@@ -53,8 +53,8 @@ def test_admin_cannot_access_student_profile(
 
 
 def test_student_can_access_student_account(
-        client,
-        user_factory,
+    client,
+    user_factory,
 ):
     admin = make_verified_user(
         user_factory,

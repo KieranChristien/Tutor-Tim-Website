@@ -3,7 +3,11 @@ from phonenumbers import NumberParseException
 from wtforms import ValidationError
 from wtforms.validators import DataRequired, Email, Length, Optional, Regexp
 
-from web.forms.helpers.common import placeholder_render_kw, required_render_kw, required_validators
+from web.forms.helpers.common import (
+    placeholder_render_kw,
+    required_render_kw,
+    required_validators,
+)
 
 # ------------------------------------------------------------------------------------------------------
 # PHONE VALIDATION
@@ -20,8 +24,8 @@ PHONE_INPUT_PATTERN = (
 
 
 def normalize_phone_number(
-        value: str | None,
-        region: str,
+    value: str | None,
+    region: str,
 ) -> str | None:
     if not value:
         return None
@@ -49,7 +53,7 @@ def validate_phone_number(form, field) -> None:
     # Without a country selection, require an international number.
     if not region and not field.data.lstrip().startswith("+"):
         raise ValidationError(
-            "Please include the international country code, e.g. +44."
+            "Please include the international country code, e.g. +44.",
         )
 
     try:
@@ -70,13 +74,19 @@ def validate_phone_number(form, field) -> None:
     )
 
 
-def phone_validators(required: bool = False, required_message: str | None = None) -> list:
-    validators: list = required_validators(DataRequired, required_message) if required else [Optional()]
+def phone_validators(
+    required: bool = False,
+    required_message: str | None = None,
+) -> list:
+    validators: list = required_validators(
+        DataRequired,
+        required_message,
+    ) if required else [Optional()]
 
     validators.extend([
         Length(
             max=PHONE_MAX_LENGTH,
-            message=PHONE_TOO_LONG
+            message=PHONE_TOO_LONG,
         ),
         Regexp(
             PHONE_INPUT_PATTERN,
@@ -89,9 +99,9 @@ def phone_validators(required: bool = False, required_message: str | None = None
 
 
 def phone_render_kw(
-        required: bool = False,
-        required_message: str | None = None,
-        placeholder: str | None = None,
+    required: bool = False,
+    required_message: str | None = None,
+    placeholder: str | None = None,
 ) -> dict:
     render_kw: dict = required_render_kw(required_message) if required else {}
     render_kw.update({
@@ -117,8 +127,14 @@ EMAIL_INVALID = "Please enter a valid email address."
 EMAIL_TOO_LONG = f"Please use {EMAIL_MAX_LENGTH} characters or fewer."
 
 
-def email_validators(required: bool = False, required_message: str | None = None) -> list:
-    validators: list = required_validators(DataRequired, required_message) if required else [Optional()]
+def email_validators(
+    required: bool = False,
+    required_message: str | None = None,
+) -> list:
+    validators: list = required_validators(
+        DataRequired,
+        required_message,
+    ) if required else [Optional()]
 
     validators.extend([
         Email(message=EMAIL_INVALID),
@@ -129,9 +145,9 @@ def email_validators(required: bool = False, required_message: str | None = None
 
 
 def email_render_kw(
-        required: bool = False,
-        required_message: str | None = None,
-        placeholder: str | None = None,
+    required: bool = False,
+    required_message: str | None = None,
+    placeholder: str | None = None,
 ) -> dict:
     render_kw: dict = required_render_kw(required_message) if required else {}
     render_kw.update({
