@@ -1,5 +1,5 @@
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from web import db
 from web.models.lesson import Lesson, LessonStatus
@@ -40,6 +40,10 @@ def save_booking(lesson):
                 "Please select another time.",
             ) from error
 
+        raise
+
+    except SQLAlchemyError:
+        db.session.rollback()
         raise
 
     return lesson

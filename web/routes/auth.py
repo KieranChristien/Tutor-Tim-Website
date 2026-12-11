@@ -1582,17 +1582,23 @@ def password_reset(token: str):
             abort(500)
 
     except InvalidAuthTokenError:
-
         db.session.rollback()
 
-        return render_template(
-            "auth/status.html",
-            title="Password reset failed",
-            message=(
-                "This password reset link is no longer valid. "
-                "Please request another one."
+        response = current_app.make_response(
+            render_template(
+                "auth/status.html",
+                title="Password reset failed",
+                message=(
+                    "This password reset link is no longer valid. "
+                    "Please request another one."
+                ),
             ),
         )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
 
     # --------------------------------------------------
     # Invalidate the browser's existing authentication.
