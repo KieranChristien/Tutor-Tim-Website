@@ -14,17 +14,18 @@ from uuid import uuid4
 
 from web import create_app
 from web.extensions import db
-from web.models.notification import NotificationChannel
+from web.models.notification import AuthNotificationTemplate, NotificationChannel
 from web.services.auth_notifications import handle_auth_email_notification
 from web.services.queue_workers import run_notification_batch
 
 logger = logging.getLogger("tutor_tim.email_notifications")
 
-AUTH_EMAIL_TEMPLATE_KEYS = (
-    "auth.change_email",
-    "auth.email_change_recovery",
-    "auth.verify_email",
-    "auth.password_reset",
+AUTH_EMAIL_TEMPLATE_KEYS: tuple[AuthNotificationTemplate, ...] = (
+    AuthNotificationTemplate.EMAIL_CHANGE_CONFIRMATION,
+    AuthNotificationTemplate.EMAIL_CHANGE_RECOVERY,
+    AuthNotificationTemplate.EMAIL_VERIFICATION,
+    AuthNotificationTemplate.PASSWORD_RESET,
+    AuthNotificationTemplate.PASSWORD_CHANGE_ALERT,
 )
 
 IDLE_POLL_SECONDS = 3

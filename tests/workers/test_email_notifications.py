@@ -3,7 +3,7 @@ import signal
 
 import pytest
 
-from web.models.notification import NotificationChannel
+from web.models.notification import AuthNotificationTemplate, NotificationChannel
 from web.workers import email_notifications as worker
 
 
@@ -49,8 +49,8 @@ class FakeDatabaseSession:
 
 @pytest.fixture
 def worker_environment(
-        app,
-        monkeypatch,
+    app,
+    monkeypatch,
 ):
     """
     Replace external worker dependencies.
@@ -121,8 +121,8 @@ def worker_environment(
 # ==================================================
 
 def test_worker_registers_shutdown_signals(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     registered = worker_environment["registered_signals"]
     stop_event = worker_environment["stop_event"]
@@ -166,8 +166,8 @@ def test_worker_registers_shutdown_signals(
 # ==================================================
 
 def test_worker_processes_authentication_email_batches(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     calls = []
 
@@ -208,12 +208,7 @@ def test_worker_processes_authentication_email_batches(
         "worker_id": "pytest-host:0123456789ab",
         "batch_size": worker.BATCH_SIZE,
         "channel": NotificationChannel.EMAIL,
-        "template_keys": (
-            "auth.change_email",
-            "auth.email_change_recovery",
-            "auth.verify_email",
-            "auth.password_reset",
-        ),
+        "template_keys": worker.AUTH_EMAIL_TEMPLATE_KEYS,
     }
 
     assert worker_environment[
@@ -230,8 +225,8 @@ def test_worker_processes_authentication_email_batches(
 # ==================================================
 
 def test_worker_waits_when_no_notifications_are_available(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     def fake_batch(handler, **kwargs):
         return {
@@ -266,12 +261,12 @@ def test_worker_waits_when_no_notifications_are_available(
 # ==================================================
 
 def test_worker_rolls_back_and_waits_after_batch_failure(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     def fake_batch(handler, **kwargs):
         raise RuntimeError(
-            "Simulated notification worker failure."
+            "Simulated notification worker failure.",
         )
 
     monkeypatch.setattr(
@@ -302,8 +297,8 @@ def test_worker_rolls_back_and_waits_after_batch_failure(
 # ==================================================
 
 def test_worker_removes_database_session_after_success(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     stop_event = worker_environment["stop_event"]
 
@@ -332,8 +327,8 @@ def test_worker_removes_database_session_after_success(
 
 
 def test_worker_removes_database_session_after_exception(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     def fake_batch(handler, **kwargs):
         raise RuntimeError("Worker failure")
@@ -352,8 +347,8 @@ def test_worker_removes_database_session_after_exception(
 
 
 def test_worker_processes_email_recovery_notifications(
-        worker_environment,
-        monkeypatch,
+    worker_environment,
+    monkeypatch,
 ):
     calls = []
 
@@ -379,6 +374,6 @@ def test_worker_processes_email_recovery_notifications(
 
     worker.main()
 
-    assert "auth.email_change_recovery" in (
+    assert AuthNotificationTemplate.EMAIL_CHANGE_RECOVERY in (
         calls[0]["template_keys"]
     )

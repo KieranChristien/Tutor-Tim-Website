@@ -1,5 +1,6 @@
 import html
 import uuid
+from datetime import datetime
 from urllib.parse import quote, urlencode
 
 from cryptography.fernet import Fernet
@@ -8,8 +9,9 @@ from flask import current_app
 
 from web.extensions import db
 from web.models.notification import (
+    AuthNotificationTemplate,
     Notification,
-    NotificationChannel,
+    NotificationChannel, AuthNotificationTemplate,
 )
 from web.models.auth import AuthTokenPurpose
 from web.services.mailjet_api import send_transactional_email
@@ -279,13 +281,52 @@ def queue_password_reset_notification(
         user_id=user.id,
         channel=NotificationChannel.EMAIL,
         recipient=destination,
-        template_key="auth.password_reset",
+        template_key=AuthNotificationTemplate.PASSWORD_RESET.value,
         payload={
             "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
             "encrypted_token": encrypted_token,
         },
         idempotency_key=(
             f"auth-password-reset-{uuid.uuid4().hex}"
+        ),
+    )
+
+    db.session.add(notification)
+    db.session.flush()
+
+    return notification
+
+
+def queue_password_changed_notification(
+    *,
+    user,
+    destination: str,
+    changed_at: datetime,
+) -> Notification:
+    """
+    Queue a security notification after an authenticated
+    password change.
+    """
+
+    if (
+            not user.email
+            or user.email_verified_at is None
+            or destination != user.email
+    ):
+        raise ValueError(
+            "A verified account email address is required.",
+        )
+
+    notification = Notification(
+        user_id=user.id,
+        channel=NotificationChannel.EMAIL,
+        recipient=destination,
+        template_key=AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value,
+        payload={
+            "changed_at": changed_at.isoformat(),
+        },
+        idempotency_key=(
+            f"auth-password-changed-{uuid.uuid4().hex}"
         ),
     )
 
@@ -316,11 +357,11 @@ def queue_verification_notification(
 
     if purpose == AuthTokenPurpose.VERIFY_EMAIL:
         channel = NotificationChannel.EMAIL
-        template_key = "auth.verify_email"
+        template = AuthNotificationTemplate.EMAIL_VERIFICATION
 
     elif purpose == AuthTokenPurpose.VERIFY_PHONE:
         channel = NotificationChannel.SMS
-        template_key = "auth.verify_phone"
+        template = AuthNotificationTemplate.PHONE_VERIFICATION
 
     else:
         raise ValueError(
@@ -331,7 +372,7 @@ def queue_verification_notification(
         user_id=user.id,
         channel=channel,
         recipient=destination,
-        template_key=template_key,
+        template_key=template.value,
         payload={
             "purpose": purpose.value,
             "encrypted_token": encrypted_token,
@@ -369,7 +410,7 @@ def queue_email_change_notification(
         user_id=user.id,
         channel=NotificationChannel.EMAIL,
         recipient=destination,
-        template_key="auth.change_email",
+        template_key=AuthNotificationTemplate.EMAIL_CHANGE_CONFIRMATION.value,
         payload={
             "purpose": AuthTokenPurpose.CHANGE_EMAIL.value,
             "encrypted_token": encrypted_token,
@@ -408,7 +449,7 @@ def queue_email_recovery_notification(
         user_id=user.id,
         channel=NotificationChannel.EMAIL,
         recipient=destination,
-        template_key="auth.email_change_recovery",
+        template_key=AuthNotificationTemplate.EMAIL_CHANGE_RECOVERY.value,
         payload={
             "purpose": AuthTokenPurpose.REVERT_EMAIL_CHANGE.value,
             "encrypted_token": encrypted_token,
@@ -437,7 +478,98 @@ def handle_auth_email_notification(notification) -> str | None:
             "This handler only supports email notifications.",
         )
 
+    try:
+        template = AuthNotificationTemplate(
+            notification.template_key,
+        )
+
+    except ValueError as exc:
+        raise ValueError(
+            "Unsupported authentication notification template: "
+            f"{notification.template_key!r}",
+        ) from exc
+
     payload = notification.payload or {}
+
+    # --------------------------------------------------
+    # Password-change security notification
+    # --------------------------------------------------
+
+    if template == AuthNotificationTemplate.PASSWORD_CHANGE_ALERT:
+
+        base_url = current_app.config.get("PUBLIC_BASE_URL")
+
+        if not base_url:
+            raise RuntimeError(
+                "PUBLIC_BASE_URL must be configured for email delivery.",
+            )
+
+        base_url = base_url.rstrip("/")
+
+        changed_at = payload.get("changed_at")
+
+        if not isinstance(changed_at, str) or not changed_at:
+            raise ValueError(
+                "Password-change notification has no change timestamp.",
+            )
+
+        changed_at_display = (
+            changed_at
+            .replace("T", " ", 1)
+            .replace("+00:00", " UTC")
+        )
+
+        reset_url = f"{base_url}/forgot-password"
+
+        subject = "Your Tutor Tim password was changed"
+
+        text_part = (
+            "Your Tutor Tim account password was changed.\\n\\n"
+            f"Change recorded at: {changed_at_display}\\n\\n"
+            "If you made this change, no further action is necessary.\\n\\n"
+            "If you did not change your password, "
+            "you should secure your account immediately.\\n\\n"
+            "Use the following link to request a password reset:\\n\\n"
+            f"{reset_url}\\n\\n"
+            "You will be asked to verify your email address "
+            "before choosing a new password.\\n\\n"
+            "Do not share your password or verification links with anyone."
+        )
+
+        html_part = _render_auth_email(
+            eyebrow="Account security",
+            heading="Your password was changed",
+            intro=(
+                "The password associated with your Tutor Tim "
+                "account was successfully changed."
+            ),
+            button_label="Secure my account",
+            action_url=reset_url,
+            note=(
+                f"Change recorded at: {changed_at_display}. "
+                "If you made this change, no action is necessary."
+            ),
+            footer_message=(
+                "If you did not make this change, use the button "
+                "above to request a password reset. "
+                "You should also review your account security."
+            ),
+        )
+
+        message_id = send_transactional_email(
+            recipient=notification.recipient,
+            subject=subject,
+            text_part=text_part,
+            html_part=html_part,
+        )
+
+        # There is no token to retain after delivery.
+        notification.payload = {
+            "delivered": True,
+            "changed_at": changed_at,
+        }
+
+        return message_id
 
     encrypted_token = payload.get("encrypted_token")
 
@@ -465,7 +597,7 @@ def handle_auth_email_notification(notification) -> str | None:
 
     base_url = base_url.rstrip("/")
 
-    if notification.template_key == "auth.password_reset":
+    if template == AuthNotificationTemplate.PASSWORD_RESET:
 
         endpoint = (
             "/password-reset/"
@@ -499,7 +631,7 @@ def handle_auth_email_notification(notification) -> str | None:
             ),
         )
 
-    elif notification.template_key == "auth.verify_email":
+    elif template == AuthNotificationTemplate.EMAIL_VERIFICATION:
 
         endpoint = (
             "/verify-email?"
@@ -533,7 +665,7 @@ def handle_auth_email_notification(notification) -> str | None:
         )
 
 
-    elif notification.template_key == "auth.change_email":
+    elif template == AuthNotificationTemplate.EMAIL_CHANGE_CONFIRMATION:
 
         endpoint = (
             "/confirm-email-change?"
@@ -575,7 +707,7 @@ def handle_auth_email_notification(notification) -> str | None:
             ),
         )
 
-    elif notification.template_key == "auth.email_change_recovery":
+    elif template == AuthNotificationTemplate.EMAIL_CHANGE_RECOVERY:
 
         endpoint = (
             "/recover-email-change?"

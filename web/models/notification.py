@@ -37,6 +37,15 @@ class NotificationStatus(StrEnum):
     CANCELLED = "cancelled"
 
 
+class AuthNotificationTemplate(StrEnum):
+    EMAIL_CHANGE_CONFIRMATION = "auth.email_change_confirmation"
+    EMAIL_CHANGE_RECOVERY = "auth.email_change_recovery"
+    EMAIL_VERIFICATION = "auth.email_verification"
+    PHONE_VERIFICATION = "auth.phone_verification"
+    PASSWORD_RESET = "auth.password_reset"
+    PASSWORD_CHANGE_ALERT = "auth.password_change_alert"
+
+
 class Notification(db.Model):
     __tablename__ = "notifications"
 

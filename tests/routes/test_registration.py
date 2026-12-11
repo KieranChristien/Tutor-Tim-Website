@@ -7,7 +7,11 @@ from cryptography.fernet import Fernet
 from web.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
-from web.models.notification import Notification, NotificationChannel
+from web.models.notification import (
+    AuthNotificationTemplate,
+    Notification,
+    NotificationChannel,
+)
 
 
 def test_complete_email_registration_and_verification_flow(
@@ -107,7 +111,7 @@ def test_complete_email_registration_and_verification_flow(
     notification = db.session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == "auth.verify_email",
+            Notification.template_key == AuthNotificationTemplate.EMAIL_VERIFICATION.value,
         ),
     )
 

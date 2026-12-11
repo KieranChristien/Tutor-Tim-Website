@@ -10,7 +10,11 @@ from tests.support.users import make_verified_user
 from web.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
-from web.models.notification import Notification, NotificationChannel
+from web.models.notification import (
+    AuthNotificationTemplate,
+    Notification,
+    NotificationChannel,
+)
 from web.security.passwords import (
     hash_password,
     password_hash_fingerprint,
@@ -175,7 +179,7 @@ def test_forgot_password_creates_token_and_encrypted_email_notification(
     notification = db.session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == "auth.password_reset",
+            Notification.template_key == AuthNotificationTemplate.PASSWORD_RESET.value,
         ),
     )
 
@@ -221,7 +225,7 @@ def test_forgot_password_does_not_issue_tokens_for_inactive_account(
     notification = db.session.scalar(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == "auth.password_reset",
+            Notification.template_key == AuthNotificationTemplate.PASSWORD_RESET.value,
         ),
     )
     assert notification is None
@@ -258,7 +262,7 @@ def test_repeated_forgot_password_request_observes_cooldown(
     notifications = db.session.scalars(
         db.select(Notification).where(
             Notification.user_id == user.id,
-            Notification.template_key == "auth.password_reset",
+            Notification.template_key == AuthNotificationTemplate.PASSWORD_RESET.value,
         ),
     ).all()
 
@@ -627,7 +631,7 @@ def test_password_reset_email_handler_rejects_non_email_notification(
         user_id=user.id,
         channel=NotificationChannel.SMS,
         recipient="+27123456789",
-        template_key="auth.password_reset",
+        template_key=AuthNotificationTemplate.PASSWORD_RESET.value,
         payload={"encrypted_token": "not-used"},
         idempotency_key="auth-reset-sms-test",
     )

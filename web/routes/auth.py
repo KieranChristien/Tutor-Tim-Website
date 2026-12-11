@@ -68,7 +68,7 @@ from web.services.auth_notifications import (
     queue_email_change_notification,
     queue_email_recovery_notification,
     queue_password_reset_notification,
-    queue_verification_notification,
+    queue_verification_notification, queue_password_changed_notification,
 )
 from web.services.auth_tokens import (
     InvalidAuthTokenError,
@@ -679,7 +679,10 @@ def change_password():
     if form.validate_on_submit():
         user = current_user._get_current_object()
 
+        # --------------------------------------------------
         # Verify the existing password.
+        # --------------------------------------------------
+
         if not verify_user_password(
                 user,
                 form.current_password.data,
@@ -726,21 +729,38 @@ def change_password():
 
         now = datetime.now(timezone.utc)
 
-        # Generate the new password hash.
+        # --------------------------------------------------
+        # Record the verified notification destination.
+        # --------------------------------------------------
+
+        notification_destination = (
+            user.email
+            if (
+                    user.email
+                    and user.email_verified_at is not None
+            )
+            else None
+        )
+
+        # --------------------------------------------------
+        # Update the password.
+        # --------------------------------------------------
+
         user.password_hash = hash_password(
             form.new_password.data,
         )
 
-        # Generate the fingerprint for this session.
-        # Existing sessions on other devices will no longer match.
         new_fingerprint = password_hash_fingerprint(
             user.password_hash,
         )
 
+        # Invalidate sessions on all other devices.
         user.session_version += 1
 
-        # Invalidate all outstanding authentication tokens.
-        # This includes password-reset and contact-change tokens.
+        # --------------------------------------------------
+        # Revoke outstanding authentication tokens.
+        # --------------------------------------------------
+
         db.session.execute(
             update(AuthToken)
             .where(
@@ -753,7 +773,21 @@ def change_password():
             ),
         )
 
-        # Record the successful password change.
+        # --------------------------------------------------
+        # Queue security notification.
+        # --------------------------------------------------
+
+        if notification_destination is not None:
+            queue_password_changed_notification(
+                user=user,
+                destination=notification_destination,
+                changed_at=now,
+            )
+
+        # --------------------------------------------------
+        # Record successful password change.
+        # --------------------------------------------------
+
         db.session.add(
             AuditLog(
                 actor_user_id=user.id,
@@ -763,13 +797,19 @@ def change_password():
                 entity_id=str(user.id),
                 metadata_={
                     "method": "authenticated_user",
+                    "security_notification_queued": (
+                            notification_destination is not None
+                    ),
                 },
                 ip_address=request.remote_addr,
                 user_agent=request.user_agent.string[:500] or None,
             ),
         )
 
-        # Save everything in one transaction.
+        # --------------------------------------------------
+        # Commit everything in one transaction.
+        # --------------------------------------------------
+
         if not commit_session(
                 success_message=(
                         "Your password has been changed successfully."
@@ -787,9 +827,10 @@ def change_password():
                 form=form,
             )
 
-        # Keep this authenticated session alive.
-        # All other sessions retain the old fingerprint
-        # and will be invalidated by load_user().
+        # --------------------------------------------------
+        # Keep the current authenticated session alive.
+        # --------------------------------------------------
+
         session["_password_hash_fingerprint"] = new_fingerprint
 
         session["_session_version"] = user.session_version
