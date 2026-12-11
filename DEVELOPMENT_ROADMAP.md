@@ -1,12 +1,13 @@
 # Tutor Tim Website — Updated Development Roadmap
 
-**Snapshot date:** 9 December 2026  
+**Snapshot date:** 11 December 2026  
 **Repository:** https://github.com/KieranChristien/Tutor-Tim-Website  
 **Branch reviewed:** `master`  
-**Latest reviewed commit:** `e3929bf4c572360752c672118f9d5e8bd606ffae` (`Refactor tests.`)
+**Latest reviewed commit:** `465229f4c606c9a9a4be70c05c2a18913ae177de` (`Fix import.`)
 
 This is an updated, prioritised snapshot of the development roadmap based on the repository as it currently stands. It
-does not treat a model or service as a finished user-facing feature.
+distinguishes implemented backend functionality from completed, user-facing workflows and operationally verified
+features.
 
 ## Status key
 
@@ -18,12 +19,18 @@ does not treat a model or service as a finished user-facing feature.
 ## Current project position
 
 Tutor Tim has moved beyond a database-only prototype. The repository now has a substantial backend foundation:
-PostgreSQL models and constraints, transactional service logic for credits and payments, working email-based
-authentication flows, queued authentication emails, and a green CI pipeline.
+
+- PostgreSQL models, relationships, migrations, and integrity constraints.
+- Transactional service logic for credits, packages, payments, and refunds.
+- Email-based registration, verification, login, password reset, and account recovery.
+- Student account management, including profile updates, password changes, and email changes.
+- Authentication security notifications and a queued email delivery system.
+- Audit logging and session invalidation for sensitive account operations.
+- A PostgreSQL-backed automated test suite and CI pipeline.
 
 The project is **not yet an operational tutoring platform**. The largest missing layer is the application workflow:
-student and administrator pages, Google Calendar integration, availability calculation, and the complete booking
-lifecycle.
+administrator pages, Google Calendar integration, availability calculation, the complete booking lifecycle, and
+student-facing lesson management.
 
 ### Verified engineering baseline
 
@@ -32,15 +39,18 @@ lifecycle.
 - [x] Alembic migration chain applies to a fresh PostgreSQL database.
 - [x] CI runs `flask db upgrade`, `flask db current`, and `flask db check`.
 - [x] CI runs the test suite against PostgreSQL 16.
-- [x] Latest CI run succeeded: **402 passed, 1 warning, 87.85% total statement coverage**.
 - [x] CI enforces a minimum coverage threshold of 80%.
+- [x] Latest confirmed successful CI run: run #38, on 10 December 2026.
+- [~] The latest successful CI run predates the commits made on 11 December. CI must be rerun against the current
+  `master` HEAD before treating those newer changes as verified.
 - [~] Migration downgrade/rollback testing and the production migration procedure remain outstanding.
 
-Latest run: https://github.com/KieranChristien/Tutor-Tim-Website/actions/runs/48367570329
+Latest confirmed successful run: https://github.com/KieranChristien/Tutor-Tim-Website/actions/runs/48655861442
 
 ## Phase 1 — Finish the account and authentication experience
 
-**Current state: Core email authentication is implemented; account self-service and operational completion remain.**
+**Current state: Core authentication and account self-service are implemented. Remaining work is primarily security UX,
+operational verification, and account lifecycle policy.**
 
 ### Completed
 
@@ -51,29 +61,50 @@ Latest run: https://github.com/KieranChristien/Tutor-Tim-Website/actions/runs/48
 - [x] Forgot-password and password-reset flows.
 - [x] Login and verification rate limits.
 - [x] CSRF protection initialised globally.
-- [x] Session checks tied to the current password hash.
+- [x] Session checks tied to the current password hash and session version.
 - [x] Safe post-login redirect validation.
 - [x] Authentication audit events and error handling.
 - [x] Email notification queueing, Mailjet sender, and authentication-email worker foundations.
-- [x] Automated tests cover registration, login, verification, reset, rate limits, CSRF, and related security behaviour.
+- [x] Authenticated student account page.
+- [x] Profile updates for name and timezone.
+- [x] Change-password flow requiring a fresh authenticated session and the current password.
+- [x] Successful password changes invalidate other sessions and revoke outstanding authentication tokens.
+- [x] The session performing an authenticated password change remains active.
+- [x] Password-change security notification queued to the verified account email address.
+- [x] Change-email flow requiring fresh authentication and the current password.
+- [x] Email-change confirmation using a time-limited, single-use token.
+- [x] Email-change recovery notification sent to the original email address.
+- [x] Recovery flow restores the original email address following an unauthorised email change.
+- [x] Email-change recovery invalidates existing sessions, revokes outstanding contact-change tokens, and requires a
+  password reset.
+- [x] Password-reset completion clears the mandatory password-reset flag and invalidates existing sessions and
+  outstanding authentication tokens.
+- [x] Automated tests cover registration, login, verification, password reset, password change, email change, account
+  recovery, rate limits, CSRF, and related security behaviour.
 
 ### Remaining
 
-- [ ] Build the authenticated student profile page.
-- [ ] Implement profile updates for name and contact details.
-- [ ] Implement change-password flow requiring current credentials.
-- [ ] Implement change-email flow with re-verification.
-- [ ] Decide whether phone verification is needed for the first release.
-- [ ] Keep phone verification disabled until an SMS provider and delivery worker are actually implemented. The
-  application currently fails startup if `PHONE_VERIFICATION_ENABLED` is set to true.
+- [ ] Align the password-change security notification's wording with its actual destination. The current
+  `/forgot-password` destination requests a reset email; it is not itself a dedicated account-recovery procedure. Use an
+  accurate button label such as **"Request a password reset"** and make the accompanying text explicit.
+- [!] Decide whether Tutor Tim needs a dedicated compromised-account recovery experience separate from ordinary password
+  reset. It should only be introduced if it provides meaningful additional recovery guidance or actions rather than
+  duplicating `/forgot-password`.
+- [ ] If a dedicated compromised-account workflow is introduced, define its scope. Consider reviewing account contact
+  details, explaining session invalidation, identifying unauthorised email changes, and providing an assistance route
+  when the user no longer controls their registered email address.
 - [ ] Define session lifetime, renewal, and reauthentication policy for sensitive actions.
 - [ ] Create a secure first-administrator provisioning procedure; public registration must never grant admin privileges.
 - [ ] Define account deletion, deactivation, and anonymisation behaviour for historical records.
-- [ ] Test real Mailjet delivery in a non-production environment, including domain authentication, failure handling, and
-  retries.
+- [ ] Test real Mailjet delivery in a non-production environment, including domain authentication, failure handling,
+  retries, and the delivery of security notifications.
+- [ ] Verify that account recovery notifications and security alerts are delivered to the appropriate verified
+  addresses.
 
-**Exit criteria:** A student can register, verify an email address, sign in, recover access, manage their profile, and
-sign out. An administrator can be provisioned safely without a public admin-registration path.
+**Exit criteria:** A student can register, verify an email address, sign in, update their profile, change their
+password, change their email address, recover from an unauthorised email change, recover a forgotten password, and sign
+out. An administrator can be provisioned safely without a public admin-registration path. Authentication emails have
+been verified in a staging environment.
 
 ## Phase 2 — Build the administrator application
 
@@ -142,8 +173,10 @@ resulting appointment reliably.
 
 ## Phase 5 — Deliver the student dashboard and lesson management
 
-**Current state: Data models and credit ledger exist; student-facing lesson pages do not.**
+**Current state: Account self-service and credit ledger foundations exist; the student lesson-management experience does
+not.**
 
+- [x] Student account page for name and timezone management.
 - [ ] Build the student dashboard.
 - [ ] Display upcoming, completed, cancelled, and historical lessons.
 - [ ] Display lesson package balances and credit transaction history.
@@ -205,27 +238,40 @@ are auditable.
 - [x] Transactional outbox and notification models.
 - [x] Queue lease/worker foundations.
 - [x] Authentication email delivery path using Mailjet sender and a worker.
+- [x] Password-reset notification.
+- [x] Password-change security notification.
+- [x] Email-verification notification.
+- [x] Email-change confirmation and recovery notifications.
 - [~] Real provider delivery and full operational monitoring still need environment-level verification.
 - [ ] Add booking confirmation, cancellation, rescheduling, reminder, payment, and refund notifications.
 - [ ] Add scheduling rules and timezone-aware lesson reminders.
 - [ ] Define retry limits, dead-letter/manual-retry behaviour, and alerting.
 - [ ] Add worker health checks and monitoring for stale leases and repeated failures.
 - [ ] Ensure notifications are idempotent and do not leak sensitive information.
+- [ ] Ensure email content and call-to-action destinations accurately describe the action they perform.
 
 **Exit criteria:** Important events reliably generate the correct notification, and failed background work is visible
 and recoverable.
 
 ## Phase 9 — Security, quality, and production readiness
 
-**Current state: Good automated baseline; production operations remain.**
+**Current state: Good automated baseline; production operations and end-to-end verification remain.**
 
 - [x] Global CSRF protection.
 - [x] Password hashing and account/session eligibility checks.
 - [x] Authentication-specific rate limiting and generic credential/recovery responses.
 - [x] Admin and ownership authorisation helpers with tests.
 - [x] PostgreSQL migration/schema checks in CI.
-- [x] Automated test suite: 402 passing; 87.85% coverage on the latest reviewed commit.
+- [x] Password-reset tokens are hashed, expiring, single-use, and purpose-specific.
+- [x] Successful password resets invalidate existing sessions and outstanding authentication tokens.
+- [x] Authenticated password changes invalidate other sessions and outstanding authentication tokens.
+- [x] Email-change recovery restores the previous verified email address and requires a password reset.
+- [x] Sensitive authentication operations have associated audit events.
+- [~] The latest successful CI run does not yet cover the newest commits on the current branch.
 - [ ] Add tests for all new student/admin routes and end-to-end user journeys.
+- [ ] Review account-recovery behaviour for compromised email accounts and loss of access to registered recovery
+  addresses.
+- [ ] Test the password-change security notification and ensure its wording, CTA, and destination are consistent.
 - [ ] Test migration downgrade/rollback paths where safe and document irreversible migrations.
 - [ ] Document production migration steps, database roles/permissions, and required PostgreSQL extensions.
 - [ ] Set up backups and perform a restore exercise.
@@ -255,19 +301,20 @@ procedures.
 
 ## Recommended immediate priorities
 
-1. **Close authentication operations:** finish profile/change-password/change-email flows, establish the first-admin
-   bootstrap, and verify real email delivery in staging. Keep phone verification disabled until it is genuinely
-   supported.
-2. **Build the admin shell:** add protected admin pages for student, lesson-type, package, and availability management.
+1. **Complete authentication polish:** correct the password-change security email's CTA and wording, decide whether a
+   dedicated compromised-account experience provides sufficient value, and test real Mailjet delivery in staging.
+2. **Re-run CI against the current branch:** verify the latest password-change notification implementation and
+   associated tests before moving on.
+3. **Build the admin shell:** add protected admin pages for student, lesson-type, package, and availability management.
    This unlocks the configuration the booking engine needs.
-3. **Integrate Google Calendar:** implement OAuth and FreeBusy before building the final slot picker, so availability
+4. **Integrate Google Calendar:** implement OAuth and FreeBusy before building the final slot picker, so availability
    reflects the tutor's real calendar.
-4. **Build the booking vertical slice:** availability calculation → slot display → credit check → transactional
+5. **Build the booking vertical slice:** availability calculation → slot display → credit check → transactional
    booking → calendar event → email confirmation. Test double-booking and retries.
-5. **Build the student portal:** dashboard, upcoming/history views, credits, and cancellation/rescheduling.
-6. **Complete checkout and provider webhooks:** select one provider for the first release and finish the full
+6. **Build the student portal:** dashboard, upcoming/history views, credits, and cancellation/rescheduling.
+7. **Complete checkout and provider webhooks:** select one provider for the first release and finish the full
    sandbox-tested purchase/refund lifecycle.
-7. **Finish reviews, reminders, deployment, and Calendly retirement.**
+8. **Finish reviews, reminders, deployment, and Calendly retirement.**
 
 ## Architectural rules to preserve
 
@@ -280,9 +327,16 @@ procedures.
 - Keep external API calls outside long-running database transactions; make asynchronous work recoverable.
 - Enforce authorisation and validation on the server, not only in templates or JavaScript.
 - Store event timestamps in UTC and retain IANA timezones for interpretation and display.
+- Password-reset links, account-recovery links, and security-notification links must have clearly differentiated
+  purposes and accurate user-facing wording.
+- Never treat a generic password-reset request page as a complete account-compromise recovery process.
+- Sensitive account changes must invalidate appropriate sessions and outstanding authentication tokens and generate
+  auditable events.
+- Notify users through previously verified contact channels when their account security details change.
 
 ---
 
-**Overall assessment:** Backend foundations are strong and the latest CI run is healthy. The next major milestone should
-be a complete, testable booking vertical slice—not more isolated schema work. The project is ready to move from
-infrastructure-heavy development into the application and integration layer.
+**Overall assessment:** Backend foundations are strong, and the authentication/account self-service milestone is
+substantially further along than the previous roadmap indicated. The next major milestone should be a complete, testable
+booking vertical slice—not more isolated schema work. The project is ready to move from infrastructure-heavy development
+into the application and integration layer.
