@@ -774,25 +774,14 @@ def change_password():
         )
 
         # --------------------------------------------------
-        # Issue a recovery token and queue security notification.
+        # Queue password change notification.
         # --------------------------------------------------
 
         if notification_destination is not None:
-
-            recovery_token = issue_auth_token(
-                user=user,
-                purpose=AuthTokenPurpose.RESET_PASSWORD,
-                destination=notification_destination,
-                expires_in=current_app.config[
-                    "AUTH_TOKEN_TTLS"
-                ][AuthTokenPurpose.RESET_PASSWORD.value],
-            )
-
             queue_password_changed_notification(
                 user=user,
                 destination=notification_destination,
                 changed_at=now,
-                raw_token=recovery_token,
             )
 
         # --------------------------------------------------
@@ -1302,6 +1291,11 @@ def verification_pending():
     )
 
 
+@auth.route(
+    "/account-recovery",
+    methods=["GET", "POST"],
+    endpoint="forgot_password",
+)
 @auth.route("/forgot-password", methods=["GET", "POST"])
 @limiter.limit(
     "5 per hour; 15 per day",
@@ -1323,6 +1317,8 @@ def forgot_password():
     """
 
     form = ForgotPasswordForm()
+
+    recovery_mode = request.path == "/account-recovery"
 
     if form.validate_on_submit():
 
@@ -1414,6 +1410,7 @@ def forgot_password():
     return render_template(
         "auth/forgot_password.html",
         form=form,
+        recovery_mode=recovery_mode,
     )
 
 
@@ -1496,11 +1493,18 @@ def password_reset(token: str):
     # --------------------------------------------------
 
     if not form.validate_on_submit():
-        return render_template(
-            "auth/reset_password.html",
-            form=form,
-            token=token,
+        response = current_app.make_response(
+            render_template(
+                "auth/reset_password.html",
+                form=form,
+                token=token,
+            ),
         )
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        return response
 
     # --------------------------------------------------
     # Consume the token and change the password.

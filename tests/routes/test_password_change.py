@@ -5,7 +5,7 @@ from tests.support.users import TEST_PASSWORD, make_verified_user
 
 from web.extensions import db
 from web.models.audit_log import AuditLog
-from web.models.auth import AuthTokenPurpose, AuthToken
+from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.notification import AuthNotificationTemplate, Notification
 from web.security.passwords import verify_password_hash
 from web.services.auth_tokens import issue_auth_token
@@ -178,13 +178,11 @@ def test_successful_password_change_queues_security_notification(
 
     assert notification.recipient == user.email
 
-    assert notification.payload["changed_at"]
+    assert "changed_at" in notification.payload
 
-    assert notification.payload["purpose"] == (
-        AuthTokenPurpose.RESET_PASSWORD.value
-    )
-
-    assert "encrypted_token" in notification.payload
+    # The security alert is tokenless. A reset token must only
+    # be generated after the user explicitly requests recovery.
+    assert set(notification.payload) == {"changed_at"}
 
     recovery_token = db_session.scalar(
         db.select(AuthToken).where(
@@ -193,20 +191,7 @@ def test_successful_password_change_queues_security_notification(
         ),
     )
 
-    assert recovery_token is not None
-
-    assert recovery_token.destination == user.email
-
-    assert recovery_token.used_at is None
-
-    assert recovery_token.revoked_at is None
-
-    assert recovery_token.expires_at > recovery_token.created_at
-
-    assert (
-            recovery_token.expires_at - recovery_token.created_at
-            == timedelta(minutes=30)
-    )
+    assert recovery_token is None
 
     audit_event = db_session.scalar(
         db.select(AuditLog).where(
@@ -219,7 +204,10 @@ def test_successful_password_change_queues_security_notification(
 
     assert audit_event.metadata_["method"] == "authenticated_user"
 
-    assert audit_event.metadata_["security_notification_queued"] is True
+    assert (
+            audit_event.metadata_["security_notification_queued"]
+            is True
+    )
 
     # The current authenticated session remains valid.
     assert client.get("/student/account").status_code == 200
@@ -282,7 +270,7 @@ def test_password_change_invalidates_other_sessions_and_tokens(
     assert token.revoked_at is not None
     assert token.used_at is None
 
-    # The newly issued password-reset token must remain valid.
+    # Password changes must not create a new password-reset token.
     recovery_token = db_session.scalar(
         db.select(AuthToken).where(
             AuthToken.user_id == user.id,
@@ -290,10 +278,4 @@ def test_password_change_invalidates_other_sessions_and_tokens(
         ),
     )
 
-    assert recovery_token is not None
-
-    assert recovery_token.destination == user.email
-
-    assert recovery_token.revoked_at is None
-
-    assert recovery_token.used_at is None
+    assert recovery_token is None

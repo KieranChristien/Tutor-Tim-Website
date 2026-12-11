@@ -1,36 +1,25 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
-from cryptography.fernet import Fernet
+import pytest
 
 from tests.support.users import make_verified_user
 
-from web.models.auth import AuthTokenPurpose
 from web.models.notification import AuthNotificationTemplate
 from web.services import auth_notifications
-from web.services.auth_tokens import issue_auth_token
 
 
 def test_password_changed_notification_is_queued_for_verified_email(
     user_factory,
-    app,
 ):
     user = make_verified_user(user_factory)
 
     changed_at = datetime.now(timezone.utc)
-
-    raw_token = issue_auth_token(
-        user=user,
-        purpose=AuthTokenPurpose.RESET_PASSWORD,
-        destination=user.email,
-        expires_in=timedelta(minutes=30),
-    )
 
     notification = (
         auth_notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=changed_at,
-            raw_token=raw_token,
         )
     )
 
@@ -42,25 +31,9 @@ def test_password_changed_notification_is_queued_for_verified_email(
         AuthNotificationTemplate.PASSWORD_CHANGE_ALERT.value
     )
 
-    assert notification.payload["changed_at"] == changed_at.isoformat()
-
-    assert notification.payload["purpose"] == (
-        AuthTokenPurpose.RESET_PASSWORD.value
-    )
-
-    assert "encrypted_token" in notification.payload
-
-    encrypted_token = notification.payload["encrypted_token"]
-
-    assert encrypted_token != raw_token
-
-    decrypted_token = Fernet(
-        app.config["AUTH_NOTIFICATION_FERNET_KEY"].encode("ascii"),
-    ).decrypt(
-        encrypted_token.encode("ascii"),
-    ).decode("ascii")
-
-    assert decrypted_token == raw_token
+    assert notification.payload == {
+        "changed_at": changed_at.isoformat(),
+    }
 
 
 def test_password_changed_notification_rejects_unverified_email(
@@ -70,14 +43,11 @@ def test_password_changed_notification_rejects_unverified_email(
 
     user.email_verified_at = None
 
-    import pytest
-
     with pytest.raises(ValueError):
         auth_notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=datetime.now(timezone.utc),
-            raw_token="unused-test-token",
         )
 
 
@@ -90,19 +60,11 @@ def test_password_changed_email_contains_recovery_link(
 
     changed_at = datetime.now(timezone.utc)
 
-    raw_token = issue_auth_token(
-        user=user,
-        purpose=AuthTokenPurpose.RESET_PASSWORD,
-        destination=user.email,
-        expires_in=timedelta(minutes=30),
-    )
-
     notification = (
         auth_notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=changed_at,
-            raw_token=raw_token,
         )
     )
 
@@ -131,30 +93,33 @@ def test_password_changed_email_contains_recovery_link(
     )
 
     expected_url = (
-        f"https://example.test/password-reset/{raw_token}"
+        f"{app.config['PUBLIC_BASE_URL'].rstrip('/')}"
+        "/account-recovery"
     )
 
     assert expected_url in captured_email["text_part"]
 
     assert expected_url in captured_email["html_part"]
 
+    assert "/password-reset/" not in captured_email["text_part"]
+
+    assert "/password-reset/" not in captured_email["html_part"]
+
     assert "/forgot-password" not in captured_email["text_part"]
 
     assert "/forgot-password" not in captured_email["html_part"]
 
-    assert "Reset my password" in captured_email["html_part"]
+    assert "Recover my account" in captured_email["html_part"]
 
-    assert "expires in 30 minutes" in (
-        captured_email["text_part"]
-    )
+    assert "verified email address" in captured_email["text_part"]
 
     assert "did not change your password" in (
         captured_email["text_part"]
     )
 
-    # Successfully delivered notifications must no longer
-    # retain their encrypted recovery token.
+    # The security notification does not contain a reset token.
+    # After successful delivery, only delivery metadata remains.
     assert notification.payload == {
-        "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
         "delivered": True,
+        "changed_at": changed_at.isoformat(),
     }
