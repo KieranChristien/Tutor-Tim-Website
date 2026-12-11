@@ -11,7 +11,7 @@ from web.extensions import db
 from web.models.notification import (
     AuthNotificationTemplate,
     Notification,
-    NotificationChannel, AuthNotificationTemplate,
+    NotificationChannel,
 )
 from web.models.auth import AuthTokenPurpose
 from web.services.mailjet_api import send_transactional_email
