@@ -543,7 +543,7 @@ def handle_auth_email_notification(notification) -> str | None:
                 "The password associated with your Tutor Tim "
                 "account was successfully changed."
             ),
-            button_label="Secure my account",
+            button_label="Request a password reset",
             action_url=reset_url,
             note=(
                 f"Change recorded at: {changed_at_display}. "
@@ -551,8 +551,9 @@ def handle_auth_email_notification(notification) -> str | None:
             ),
             footer_message=(
                 "If you did not make this change, use the button "
-                "above to request a password reset. "
-                "You should also review your account security."
+                "above to request a password reset using your verified "
+                "email address. Once you have reset your password, "
+                "sign in again."
             ),
         )
 
