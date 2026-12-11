@@ -524,15 +524,15 @@ def handle_auth_email_notification(notification) -> str | None:
         subject = "Your Tutor Tim password was changed"
 
         text_part = (
-            "Your Tutor Tim account password was changed.\\n\\n"
-            f"Change recorded at: {changed_at_display}\\n\\n"
-            "If you made this change, no further action is necessary.\\n\\n"
+            "Your Tutor Tim account password was changed.\n\n"
+            f"Change recorded at: {changed_at_display}\n\n"
+            "If you made this change, no further action is necessary.\n\n"
             "If you did not change your password, "
-            "you should secure your account immediately.\\n\\n"
-            "Use the following link to request a password reset:\\n\\n"
-            f"{reset_url}\\n\\n"
+            "you should secure your account immediately.\n\n"
+            "Use the following link to request a password reset:\n\n"
+            f"{reset_url}\n\n"
             "You will be asked to verify your email address "
-            "before choosing a new password.\\n\\n"
+            "before choosing a new password.\n\n"
             "Do not share your password or verification links with anyone."
         )
 
