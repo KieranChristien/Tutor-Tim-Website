@@ -12,7 +12,7 @@ from flask import (
     render_template,
     request,
     session,
-    url_for,
+    url_for, after_this_request,
 )
 from flask_limiter.util import get_remote_address
 from flask_login import (
@@ -79,6 +79,29 @@ from web.services.auth_tokens import (
 from web.services.database import commit_session
 
 auth = Blueprint('auth', __name__)
+
+
+def _add_sensitive_token_response_headers():
+    @after_this_request
+    def set_sensitive_response_headers(response):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        return response
+
+
+def _render_token_status(
+    title: str,
+    message: str,
+    status_code: int = 400,
+):
+    return (
+        render_template(
+            "auth/status.html",
+            title=title,
+            message=message,
+        ),
+        status_code,
+    )
 
 
 def _is_safe_url(target: str | None) -> bool:
@@ -894,6 +917,8 @@ def logout():
     methods=["POST"],
 )
 def verify_email():
+    _add_sensitive_token_response_headers()
+
     raw_token = request.values.get("token", "")
 
     form = VerifyTokenForm()
@@ -906,8 +931,7 @@ def verify_email():
         )
 
         if token is None:
-            return render_template(
-                "auth/status.html",
+            return _render_token_status(
                 title="Invalid verification link",
                 message=(
                     "This verification link is invalid, "
@@ -1009,6 +1033,8 @@ def verify_email():
     methods=["POST"],
 )
 def verify_phone():
+    _add_sensitive_token_response_headers()
+
     if not current_app.config.get("PHONE_VERIFICATION_ENABLED", False):
         return render_template(
             "auth/status.html",
@@ -1017,7 +1043,7 @@ def verify_phone():
                 "Phone verification is temporarily unavailable. "
                 "Please register using an email address."
             ),
-        )
+        ), 503
 
     raw_token = request.values.get("token", "")
 
@@ -1031,8 +1057,7 @@ def verify_phone():
         )
 
         if token is None:
-            return render_template(
-                "auth/status.html",
+            return _render_token_status(
                 title="Invalid verification link",
                 message=(
                     "This verification link is invalid, "
@@ -1192,7 +1217,17 @@ def verification_pending():
 
     else:
         session.clear()
-        abort(400)
+
+        flash(
+            "Your verification session is invalid or has expired. "
+            "Please sign in again.",
+            "warning",
+        )
+
+        return redirect(
+            url_for("auth.login"),
+            code=303,
+        )
 
     if not destination:
         session.clear()
@@ -1432,6 +1467,8 @@ def password_reset(token: str):
     POST consumes it and updates the password atomically.
     """
 
+    _add_sensitive_token_response_headers()
+
     form = PasswordResetForm()
 
     # --------------------------------------------------
@@ -1453,58 +1490,36 @@ def password_reset(token: str):
             inspected_token,
             inspected_user,
     ):
-        response = current_app.make_response(
-            render_template(
-                "auth/status.html",
-                title="Invalid password reset link",
-                message=(
-                    "This password reset link is invalid, "
-                    "expired or has already been used. "
-                    "Please request a new password reset link."
-                ),
+        return _render_token_status(
+            title="Invalid password reset link",
+            message=(
+                "This password reset link is invalid, expired "
+                "or has already been used. Please request a "
+                "new password reset link."
             ),
         )
-
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
 
     # --------------------------------------------------
     # Display the reset form.
     # --------------------------------------------------
 
     if request.method == "GET":
-        response = current_app.make_response(
-            render_template(
-                "auth/reset_password.html",
-                form=form,
-                token=token,
-            ),
+        return render_template(
+            "auth/reset_password.html",
+            form=form,
+            token=token,
         )
-
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
 
     # --------------------------------------------------
     # Validate the submitted password.
     # --------------------------------------------------
 
     if not form.validate_on_submit():
-        response = current_app.make_response(
-            render_template(
-                "auth/reset_password.html",
-                form=form,
-                token=token,
-            ),
+        return render_template(
+            "auth/reset_password.html",
+            form=form,
+            token=token,
         )
-
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
 
     # --------------------------------------------------
     # Consume the token and change the password.
@@ -1584,21 +1599,13 @@ def password_reset(token: str):
     except InvalidAuthTokenError:
         db.session.rollback()
 
-        response = current_app.make_response(
-            render_template(
-                "auth/status.html",
-                title="Password reset failed",
-                message=(
-                    "This password reset link is no longer valid. "
-                    "Please request another one."
-                ),
+        return _render_token_status(
+            title="Password reset failed",
+            message=(
+                "This password reset link is no longer valid. "
+                "Please request another one."
             ),
         )
-
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
 
     # --------------------------------------------------
     # Invalidate the browser's existing authentication.
@@ -1614,16 +1621,10 @@ def password_reset(token: str):
         "success",
     )
 
-    response = current_app.make_response(
-        redirect(
-            url_for("auth.login"),
-            code=303,
-        ),
+    return redirect(
+        url_for("auth.login"),
+        code=303,
     )
-
-    response.headers["Cache-Control"] = "no-store"
-
-    return response
 
 
 @auth.route("/change-email", methods=["GET", "POST"])
@@ -1819,6 +1820,8 @@ def confirm_email_change():
     POST consumes the token and applies the change.
     """
 
+    _add_sensitive_token_response_headers()
+
     raw_token = request.values.get("token", "")
     form = VerifyTokenForm()
 
@@ -1837,31 +1840,23 @@ def confirm_email_change():
             inspected_token,
             inspected_user,
     ):
-        return render_template(
-            "auth/status.html",
+        return _render_token_status(
             title="Invalid email change link",
             message=(
                 "This email-change link is invalid, expired "
                 "or has already been used. Please request "
                 "another email change."
             ),
-        ), 400
+        )
 
     # Do not consume tokens on GET. Email security scanners
     # and link previews may automatically visit URLs.
     if request.method == "GET":
-        response = current_app.make_response(
-            render_template(
-                "auth/confirm_email_change.html",
-                form=form,
-                token=raw_token,
-            ),
+        return render_template(
+            "auth/confirm_email_change.html",
+            form=form,
+            token=raw_token,
         )
-
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
 
     if not form.validate_on_submit():
         return render_template(
@@ -1938,28 +1933,25 @@ def confirm_email_change():
                         "Failed to commit email address change."
                 ),
         ):
-            session.clear()
-
-            return render_template(
-                "auth/status.html",
+            return _render_token_status(
                 title="Email change unsuccessful",
                 message=(
                     "Your email address could not be changed. "
                     "Please request another email change."
                 ),
-            ), 409
+                status_code=409,
+            )
 
     except InvalidAuthTokenError:
         db.session.rollback()
 
-        return render_template(
-            "auth/status.html",
+        return _render_token_status(
             title="Email change unsuccessful",
             message=(
                 "This email-change link is no longer valid. "
                 "Please request another one."
             ),
-        ), 400
+        )
 
     current_app.logger.info(
         "Email address changed successfully. user_id=%s",
@@ -1987,6 +1979,8 @@ def confirm_email_change():
     methods=["POST"],
 )
 def recover_email_change():
+    _add_sensitive_token_response_headers()
+
     raw_token = request.values.get("token", "")
     form = VerifyTokenForm()
 
@@ -1996,21 +1990,20 @@ def recover_email_change():
     )
 
     if inspected is None:
-        abort(400)
-
-    if request.method == "GET":
-        response = current_app.make_response(
-            render_template(
-                "auth/recover_email_change.html",
-                form=form,
-                token=raw_token,
+        return _render_token_status(
+            title="Invalid email recovery link",
+            message=(
+                "This email recovery link is invalid, expired "
+                "or has already been used."
             ),
         )
 
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-
-        return response
+    if request.method == "GET":
+        return render_template(
+            "auth/recover_email_change.html",
+            form=form,
+            token=raw_token,
+        )
 
     if not form.validate_on_submit():
         return render_template(
@@ -2123,7 +2116,14 @@ def recover_email_change():
 
     except InvalidAuthTokenError:
         db.session.rollback()
-        abort(400)
+
+        return _render_token_status(
+            title="Email recovery unsuccessful",
+            message=(
+                "This email recovery link is no longer valid. "
+                "Please request assistance recovering your account."
+            ),
+        )
 
     # Remove the currently authenticated session, if any.
     session.clear()

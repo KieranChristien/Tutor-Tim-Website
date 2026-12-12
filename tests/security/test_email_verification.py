@@ -107,7 +107,7 @@ def test_verification_rejects_wrong_purpose_token(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid verification link" in response.data
 
@@ -147,7 +147,7 @@ def test_verification_rejects_expired_token(
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid verification link" in response.data
 

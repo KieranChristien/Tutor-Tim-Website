@@ -440,7 +440,7 @@ def test_password_reset_get_displays_form_without_consuming_token(
 def test_password_reset_rejects_unknown_token(client):
     response = client.get("/password-reset/not-a-real-token")
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid password reset link" in response.data
 
@@ -471,7 +471,7 @@ def test_password_reset_rejects_expired_token(
 
     response = client.get(f"/password-reset/{raw_token}")
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid password reset link" in response.data
 
@@ -493,7 +493,7 @@ def test_password_reset_rejects_token_for_wrong_purpose(
 
     response = client.get(f"/password-reset/{raw_token}")
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid password reset link" in response.data
 
@@ -516,7 +516,7 @@ def test_password_reset_rejects_token_if_destination_is_no_longer_current_email(
 
     response = client.get(f"/password-reset/{raw_token}")
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid password reset link" in response.data
 
@@ -535,7 +535,7 @@ def test_password_reset_rejects_token_if_email_is_no_longer_verified(
 
     response = client.get(f"/password-reset/{raw_token}")
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Invalid password reset link" in response.data
 
@@ -705,7 +705,7 @@ def test_password_reset_token_cannot_be_reused(
 
     assert first_response.status_code == 303
 
-    assert second_response.status_code == 200
+    assert second_response.status_code == 400
 
     assert b"Invalid password reset link" in second_response.data
 
