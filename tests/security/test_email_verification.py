@@ -182,7 +182,7 @@ def test_verification_rejects_token_for_changed_email_address(
         raw_token,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Verification failed" in response.data
 
@@ -226,7 +226,7 @@ def test_verification_rejects_deactivated_account(
         raw_token,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 400
 
     assert b"Verification failed" in response.data
 
@@ -307,7 +307,7 @@ def test_verification_token_cannot_be_replayed(
 
     assert first_response.status_code == 303
 
-    assert second_response.status_code == 200
+    assert second_response.status_code == 400
 
     assert b"Verification failed" in second_response.data
 

@@ -1011,8 +1011,7 @@ def verify_email():
                 "error",
             )
 
-            return render_template(
-                "auth/status.html",
+            return _render_token_status(
                 title="Verification failed",
                 message=(
                     "Please request a new verification link."
@@ -1130,8 +1129,7 @@ def verify_phone():
 
             db.session.rollback()
 
-            return render_template(
-                "auth/status.html",
+            return _render_token_status(
                 title="Verification failed",
                 message=(
                     "Please request a new verification message."
