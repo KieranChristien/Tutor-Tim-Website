@@ -3,7 +3,7 @@ from flask_limiter.util import get_remote_address
 from flask_login import current_user
 
 from web import limiter
-from web.decorators import user_role_required
+from web.decorators import sensitive_token_response_headers, user_role_required
 from web.forms.student import AccountForm
 from web.models.user import UserRole
 from web.services.database import commit_session
@@ -16,6 +16,7 @@ admin = Blueprint('admin', __name__)
     methods=["GET", "POST"],
 )
 @user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,

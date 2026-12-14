@@ -25,6 +25,7 @@ from flask_login import (
 )
 from sqlalchemy import update
 
+from web.decorators import sensitive_token_response_headers
 from web.extensions import (
     db,
     limiter,
@@ -79,14 +80,6 @@ from web.services.auth_tokens import (
 from web.services.database import commit_session
 
 auth = Blueprint('auth', __name__)
-
-
-def _add_sensitive_token_response_headers():
-    @after_this_request
-    def set_sensitive_response_headers(response):
-        response.headers["Cache-Control"] = "no-store"
-        response.headers["Referrer-Policy"] = "no-referrer"
-        return response
 
 
 def _render_token_status(
@@ -911,14 +904,13 @@ def logout():
 
 
 @auth.route("/verify-email", methods=["GET", "POST"])
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
     methods=["POST"],
 )
 def verify_email():
-    _add_sensitive_token_response_headers()
-
     raw_token = request.values.get("token", "")
 
     form = VerifyTokenForm()
@@ -1026,14 +1018,13 @@ def verify_email():
 
 
 @auth.route("/verify-phone", methods=["GET", "POST"])
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
     methods=["POST"],
 )
 def verify_phone():
-    _add_sensitive_token_response_headers()
-
     if not current_app.config.get("PHONE_VERIFICATION_ENABLED", False):
         return render_template(
             "auth/status.html",
@@ -1451,6 +1442,7 @@ def forgot_password():
     "/password-reset/<token>",
     methods=["GET", "POST"],
 )
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
@@ -1464,8 +1456,6 @@ def password_reset(token: str):
     GET inspects the token without consuming it.
     POST consumes it and updates the password atomically.
     """
-
-    _add_sensitive_token_response_headers()
 
     form = PasswordResetForm()
 
@@ -1805,6 +1795,7 @@ def change_email():
     "/confirm-email-change",
     methods=["GET", "POST"],
 )
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
@@ -1817,8 +1808,6 @@ def confirm_email_change():
     GET inspects the token without consuming it.
     POST consumes the token and applies the change.
     """
-
-    _add_sensitive_token_response_headers()
 
     raw_token = request.values.get("token", "")
     form = VerifyTokenForm()
@@ -1971,14 +1960,13 @@ def confirm_email_change():
     "/recover-email-change",
     methods=["GET", "POST"],
 )
+@sensitive_token_response_headers
 @limiter.limit(
     "10 per minute",
     key_func=get_remote_address,
     methods=["POST"],
 )
 def recover_email_change():
-    _add_sensitive_token_response_headers()
-
     raw_token = request.values.get("token", "")
     form = VerifyTokenForm()
 

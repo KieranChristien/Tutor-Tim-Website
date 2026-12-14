@@ -1,4 +1,4 @@
-from flask import abort, current_app, request
+from flask import Response, abort, after_this_request, current_app, request
 from flask_login import current_user, fresh_login_required, login_required
 from functools import wraps
 
@@ -123,3 +123,24 @@ def self_or_user_role_required(*allowed_roles: UserRole, fresh: bool = False):
         return authentication_required(decorated_view)
 
     return decorator
+
+
+def sensitive_token_response_headers(view):
+    """
+    Apply security headers to responses containing sensitive tokens.
+
+    Prevents browser caching and referrer leakage.
+    """
+
+    @wraps(view)
+    def decorated_view(*args, **kwargs):
+        @after_this_request
+        def set_sensitive_response_headers(response: Response) -> Response:
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["Referrer-Policy"] = "no-referrer"
+
+            return response
+
+        return view(*args, **kwargs)
+
+    return decorated_view
