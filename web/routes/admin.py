@@ -8,11 +8,11 @@ from web.forms.student import AccountForm
 from web.models.user import UserRole
 from web.services.database import commit_session
 
-admin = Blueprint('admin', __name__)
+admin = Blueprint('admin', __name__, url_prefix="/admin")
 
 
 @admin.route(
-    "/admin/account",
+    "/account",
     methods=["GET", "POST"],
 )
 @user_role_required(UserRole.ADMIN)
@@ -48,8 +48,5 @@ def account():
             form=form,
         ),
     )
-
-    response.headers["Cache-Control"] = "no-store, private"
-    response.headers["Pragma"] = "no-cache"
 
     return response
