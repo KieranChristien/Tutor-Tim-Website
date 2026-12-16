@@ -12,7 +12,7 @@ from web.models.package import (
 )
 from web.models.outbox import OutboxEvent
 from web.models.user import UserRole
-from web.services.free_package import (
+from web.services.package.free import (
     FreePackageConflictError,
     FreePackageError,
     _free_package_grant_idempotency_key,

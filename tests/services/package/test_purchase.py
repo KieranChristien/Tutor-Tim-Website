@@ -8,7 +8,7 @@ from web.models.outbox import OutboxEvent
 from web.models.package import StudentPackage, StudentPackageStatus
 from web.models.payment import Payment, PaymentProvider, PaymentMethod, PaymentStatus
 from web.models.user import UserRole
-from web.services.package_purchase import (
+from web.services.package.purchase import (
     PackagePurchaseConflictError,
     PackagePurchaseError,
     PackageUnavailableError,

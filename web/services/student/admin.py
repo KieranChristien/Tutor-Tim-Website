@@ -6,7 +6,6 @@ from web.models.auth import AuthToken
 from web.models.user import User, UserRole
 
 from web.services.audit import record_user_audit_event
-from web.services.database import flush_session
 
 
 class StudentStatusError(Exception):
@@ -108,7 +107,10 @@ def set_student_active(
             AuthToken.revoked_at.is_(None),
         )
         .values(
-            revoked_at=func.now(),
+            revoked_at=func.greatest(
+                func.now(),
+                AuthToken.created_at,
+            ),
         )
         .execution_options(synchronize_session=False),
     )
@@ -140,14 +142,5 @@ def set_student_active(
             "reason": reason,
         },
     )
-
-    if not flush_session(
-            error_message=None,
-            debug_message="Failed to update student account status.",
-            rollback_on_error=False,
-    ):
-        raise StudentStatusError(
-            "Unable to update the student's account status.",
-        )
 
     return student

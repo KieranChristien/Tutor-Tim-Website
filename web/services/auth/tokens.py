@@ -3,7 +3,7 @@ import secrets
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from web.extensions import db
 from web.models.auth import AuthToken, AuthTokenPurpose
@@ -55,7 +55,12 @@ def issue_auth_token(
             AuthToken.used_at.is_(None),
             AuthToken.revoked_at.is_(None),
         )
-        .values(revoked_at=now),
+        .values(
+            revoked_at=func.greatest(
+                now,
+                AuthToken.created_at,
+            ),
+        )
     )
 
     raw_token = secrets.token_urlsafe(32)

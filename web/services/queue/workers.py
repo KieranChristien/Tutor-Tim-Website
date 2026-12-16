@@ -11,7 +11,7 @@ from web import db
 from web.models.notification import Notification, NotificationChannel
 from web.models.outbox import OutboxEvent
 from web.models.payment import PaymentWebhookEvent
-from web.services.queue_leases import (
+from web.services.queue.leases import (
     DEFAULT_LEASE_SECONDS,
     LeaseLostError,
     claim_notifications,

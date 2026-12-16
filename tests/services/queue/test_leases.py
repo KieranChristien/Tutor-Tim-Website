@@ -7,7 +7,7 @@ from web.models.notification import NotificationStatus
 from web.models.outbox import OutboxStatus
 from web.models.payment import PaymentWebhookStatus
 from web.services.payment.webhooks import VerifiedWebhook, persist_verified_webhook
-from web.services import queue_leases as leases
+from web.services.queue import leases as leases
 
 
 def _advance_past_lease(monkeypatch, event) -> None:

@@ -7,8 +7,8 @@ from web import db
 from web.models.outbox import OutboxEvent
 from web.models.package import CreditTransaction, StudentPackageStatus
 from web.models.payment import PaymentStatus
-from web.services.free_package import claim_free_package
-from web.services.package_purchase import create_package_purchase
+from web.services.package.free import claim_free_package
+from web.services.package.purchase import create_package_purchase
 from web.services.payment.processing import confirm_payment_success
 from web.services.payment.refunds import (
     finalize_package_refund,

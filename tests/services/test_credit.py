@@ -17,7 +17,7 @@ from web.services.credit import (
     PackageNotAvailableError,
     apply_credit_change,
 )
-from web.services.free_package import claim_free_package
+from web.services.package.free import claim_free_package
 
 
 def _free_active_package(user, package):

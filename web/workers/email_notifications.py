@@ -16,7 +16,7 @@ from web import create_app
 from web.extensions import db
 from web.models.notification import AuthNotificationTemplate, NotificationChannel
 from web.services.auth.notifications import handle_auth_email_notification
-from web.services.queue_workers import run_notification_batch
+from web.services.queue.workers import run_notification_batch
 
 logger = logging.getLogger("tutor_tim.email_notifications")
 

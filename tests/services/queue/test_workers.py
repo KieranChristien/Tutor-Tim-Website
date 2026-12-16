@@ -5,13 +5,13 @@ from sqlalchemy import select
 from web import db
 from web.models.outbox import OutboxEvent, OutboxStatus
 from web.models.notification import NotificationStatus
-from web.services import queue_workers
+from web.services.queue import workers
 
 
 def test_outbox_worker_processes_registered_handler(outbox_factory):
     event = outbox_factory(event_type="test.process")
     handled = []
-    result = queue_workers.run_outbox_batch(
+    result = workers.run_outbox_batch(
         {"test.process": lambda item: handled.append(item.id)},
         worker_id="outbox-worker",
         batch_size=1,
@@ -26,7 +26,7 @@ def test_outbox_worker_processes_registered_handler(outbox_factory):
 def test_outbox_worker_retries_handler_failure(outbox_factory, monkeypatch):
     event = outbox_factory(event_type="test.fail")
     monkeypatch.setattr(
-        queue_workers,
+        workers,
         "_call_with_lease_heartbeat",
         lambda operation, **kwargs: operation(),
     )
@@ -34,7 +34,7 @@ def test_outbox_worker_retries_handler_failure(outbox_factory, monkeypatch):
     def fail(_event):
         raise RuntimeError("temporary handler error")
 
-    result = queue_workers.run_outbox_batch(
+    result = workers.run_outbox_batch(
         {"test.fail": fail}, worker_id="outbox-worker", batch_size=1,
     )
     assert result["retried"] == 1
@@ -45,20 +45,20 @@ def test_outbox_worker_retries_handler_failure(outbox_factory, monkeypatch):
 def test_missing_outbox_handler_is_retried(outbox_factory, monkeypatch):
     event = outbox_factory(event_type="unregistered")
     monkeypatch.setattr(
-        queue_workers,
+        workers,
         "_call_with_lease_heartbeat",
         lambda operation, **kwargs: operation(),
     )
-    result = queue_workers.run_outbox_batch({}, worker_id="outbox-worker", batch_size=1)
+    result = workers.run_outbox_batch({}, worker_id="outbox-worker", batch_size=1)
     assert result["retried"] == 1
     assert event.status == OutboxStatus.PENDING
 
 
 def test_outbox_worker_renews_lease_during_handler(app, outbox_factory, monkeypatch):
     event = outbox_factory(event_type="slow.handler")
-    original_interval = queue_workers._heartbeat_interval_seconds
+    original_interval = workers._heartbeat_interval_seconds
     monkeypatch.setattr(
-        queue_workers,
+        workers,
         "_heartbeat_interval_seconds",
         lambda _seconds: 0.01,
     )
@@ -75,7 +75,7 @@ def test_outbox_worker_renews_lease_during_handler(app, outbox_factory, monkeypa
         observed["initial"] = initial
         observed["renewed"] = renewed
 
-    result = queue_workers.run_outbox_batch(
+    result = workers.run_outbox_batch(
         {"slow.handler": handler}, worker_id="heartbeat-worker",
         batch_size=1, lease_seconds=5,
     )
@@ -88,14 +88,14 @@ def test_worker_processes_only_one_leased_item_at_a_time(outbox_factory, monkeyp
     first = outbox_factory(event_type="ordered")
     second = outbox_factory(event_type="ordered")
     claim_batch_sizes = []
-    original_claim = queue_workers.claim_outbox_events
+    original_claim = workers.claim_outbox_events
 
     def recording_claim(**kwargs):
         claim_batch_sizes.append(kwargs["batch_size"])
         return original_claim(**kwargs)
 
-    monkeypatch.setattr(queue_workers, "claim_outbox_events", recording_claim)
-    result = queue_workers.run_outbox_batch(
+    monkeypatch.setattr(workers, "claim_outbox_events", recording_claim)
+    result = workers.run_outbox_batch(
         {"ordered": lambda _event: None}, worker_id="one-at-a-time", batch_size=2,
     )
     assert result["processed"] == 2
@@ -106,7 +106,7 @@ def test_worker_processes_only_one_leased_item_at_a_time(outbox_factory, monkeyp
 
 def test_notification_worker_persists_provider_message_id(notification_factory):
     notification = notification_factory()
-    result = queue_workers.run_notification_batch(
+    result = workers.run_notification_batch(
         lambda _notification: "email-provider-id",
         worker_id="notification-worker",
         batch_size=1,
@@ -120,7 +120,7 @@ def test_worker_batch_size_validation(outbox_factory):
     outbox_factory()
     import pytest
     with pytest.raises(ValueError):
-        queue_workers.run_outbox_batch({}, worker_id="worker", batch_size=0)
+        workers.run_outbox_batch({}, worker_id="worker", batch_size=0)
 
 
 def test_webhook_worker_processes_and_acknowledges_verified_event():
@@ -137,7 +137,7 @@ def test_webhook_worker_processes_and_acknowledges_verified_event():
         ),
     )
     handled = []
-    result = queue_workers.run_payment_webhook_batch(
+    result = workers.run_payment_webhook_batch(
         {"payment.success": lambda item: handled.append(item.id)},
         worker_id="webhook-worker",
         batch_size=1,
@@ -161,14 +161,14 @@ def test_webhook_worker_retries_handler_failure(monkeypatch):
         ),
     )
     monkeypatch.setattr(
-        queue_workers, "_call_with_lease_heartbeat",
+        workers, "_call_with_lease_heartbeat",
         lambda operation, **kwargs: operation(),
     )
 
     def fail(_event):
         raise RuntimeError("temporary webhook handler error")
 
-    result = queue_workers.run_payment_webhook_batch(
+    result = workers.run_payment_webhook_batch(
         {"payment.failed": fail}, worker_id="webhook-worker", batch_size=1,
     )
     assert result["retried"] == 1
@@ -181,14 +181,14 @@ def test_notification_worker_retries_provider_failure(
 ):
     notification = notification_factory()
     monkeypatch.setattr(
-        queue_workers, "_call_with_lease_heartbeat",
+        workers, "_call_with_lease_heartbeat",
         lambda operation, **kwargs: operation(),
     )
 
     def fail(_notification):
         raise RuntimeError("temporary email provider failure")
 
-    result = queue_workers.run_notification_batch(
+    result = workers.run_notification_batch(
         fail, worker_id="notification-worker", batch_size=1,
     )
     assert result["retried"] == 1
@@ -202,14 +202,14 @@ def test_notification_worker_marks_final_attempt_failed(
 ):
     notification = notification_factory(max_attempts=1)
     monkeypatch.setattr(
-        queue_workers, "_call_with_lease_heartbeat",
+        workers, "_call_with_lease_heartbeat",
         lambda operation, **kwargs: operation(),
     )
 
     def fail(_notification):
         raise RuntimeError("permanent email provider failure")
 
-    result = queue_workers.run_notification_batch(
+    result = workers.run_notification_batch(
         fail, worker_id="notification-worker", batch_size=1,
     )
     assert result["failed"] == 1

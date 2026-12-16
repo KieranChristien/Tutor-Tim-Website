@@ -201,3 +201,35 @@ def test_full_refund_cannot_finalize_while_a_booked_lesson_is_unresolved(
 
     assert student_package.status == StudentPackageStatus.PENDING_REFUND
     assert student_package.credits_remaining == student_package.credits_granted - 1
+
+
+def test_refund_outbox_event_contains_persisted_refund_id(
+    paid_purchase_factory,
+):
+    _, _, _, payment = paid_purchase_factory()
+
+    refund = record_successful_payment_refund(
+        payment_id=payment.id,
+        amount=Decimal("50.00"),
+        idempotency_key="refund-payload-test",
+        provider_refund_reference="provider-refund-payload-test",
+    )
+
+    events = db.session.scalars(
+        select(OutboxEvent).where(
+            OutboxEvent.event_type == "payment.refund_succeeded",
+        ),
+    ).all()
+
+    refund_event = next(
+        (
+            event
+            for event in events
+            if event.payload.get("refund_id") == refund.id
+        ),
+        None,
+    )
+
+    assert refund.id is not None
+    assert refund_event is not None
+    assert refund_event.payload["payment_id"] == payment.id

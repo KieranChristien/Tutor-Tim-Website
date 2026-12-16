@@ -1,10 +1,12 @@
 import pytest
 
 from flask import get_flashed_messages
+from sqlalchemy import func, select
 
 from web import db
+from web.models import User
 from web.models.lesson import LessonType
-from web.services.database import commit_session
+from web.services.database import commit_session, flush_session
 
 
 def test_commit_session_commits_and_flashes_success(app, lesson_type_factory):
@@ -60,3 +62,50 @@ def test_commit_session_does_not_swallow_programming_errors(monkeypatch):
     monkeypatch.setattr(db.session(), "flush", fail_flush)
     with pytest.raises(RuntimeError, match="programming defect"):
         commit_session()
+
+
+def test_flush_session_does_not_commit_caller_transaction(
+    user_factory,
+):
+    user = user_factory()
+    user_id = user.id
+
+    assert flush_session() is True
+
+    db.session.rollback()
+
+    assert db.session.get(User, user_id) is None
+
+
+def test_flush_session_rolls_back_after_integrity_error(
+    user_factory,
+):
+    user = user_factory(
+        email="duplicate@example.test",
+    )
+    user_id = user.id
+
+    # Preserve the original user in a committed transaction.
+    db.session.commit()
+
+    duplicate = User(
+        name="Duplicate User",
+        email="duplicate@example.test",
+        password_hash="test-password-hash",
+        timezone="Africa/Johannesburg",
+    )
+    db.session.add(duplicate)
+
+    result = flush_session(error_message=None)
+
+    assert result is False
+
+    # The original committed record must remain.
+    assert db.session.get(User, user_id) is not None
+
+    # The failed duplicate insert must have been rolled back.
+    assert db.session.scalar(
+        select(func.count()).select_from(User).where(
+            User.email == "duplicate@example.test",
+        ),
+    ) == 1

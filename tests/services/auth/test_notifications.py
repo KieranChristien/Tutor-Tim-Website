@@ -2,11 +2,13 @@ from datetime import datetime, timezone
 
 import pytest
 from cryptography.fernet import Fernet
+from sqlalchemy import select
 
 from tests.support.users import make_verified_user
+from web import db
 from web.models.auth import AuthTokenPurpose
 
-from web.models.notification import AuthNotificationTemplate
+from web.models.notification import AuthNotificationTemplate, Notification
 from web.services.auth import notifications
 
 
@@ -264,3 +266,27 @@ def test_email_change_recovery_notification_sends_link_and_scrubs_token(
         "purpose": AuthTokenPurpose.REVERT_EMAIL_CHANGE.value,
         "delivered": True,
     }
+
+
+def test_queuing_auth_notification_does_not_commit_caller_transaction(
+    user_factory,
+):
+    user = make_verified_user(user_factory)
+
+    notification = notifications.queue_password_changed_notification(
+        user=user,
+        destination=user.email,
+        changed_at=datetime.now(timezone.utc),
+    )
+
+    idempotency_key = notification.idempotency_key
+
+    db.session.rollback()
+
+    persisted = db.session.scalar(
+        select(Notification).where(
+            Notification.idempotency_key == idempotency_key,
+        ),
+    )
+
+    assert persisted is None

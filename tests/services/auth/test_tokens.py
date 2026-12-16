@@ -424,3 +424,17 @@ def test_malformed_token_cannot_be_consumed(
             raw_token=raw_token,
             purpose=AuthTokenPurpose.VERIFY_EMAIL,
         )
+
+
+def test_issuing_auth_token_does_not_commit_caller_transaction(
+    user_factory,
+):
+    user = user_factory()
+
+    raw_token = issue_email_verification_token(user)
+
+    # Roll back before querying, so the query cannot autoflush
+    # a pending token and make the test pass accidentally.
+    db.session.rollback()
+
+    assert find_token(raw_token) is None

@@ -3,7 +3,7 @@ from threading import Barrier
 
 import pytest
 
-from web.services.queue_leases import claim_outbox_events
+from web.services.queue.leases import claim_outbox_events
 
 
 @pytest.mark.integration
