@@ -7,7 +7,7 @@ from tests.support.users import make_verified_user
 from web.models.auth import AuthTokenPurpose
 
 from web.models.notification import AuthNotificationTemplate
-from web.services import auth_notifications
+from web.services.auth import notifications
 
 
 def test_password_changed_notification_is_queued_for_verified_email(
@@ -18,7 +18,7 @@ def test_password_changed_notification_is_queued_for_verified_email(
     changed_at = datetime.now(timezone.utc)
 
     notification = (
-        auth_notifications.queue_password_changed_notification(
+        notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=changed_at,
@@ -46,7 +46,7 @@ def test_password_changed_notification_rejects_unverified_email(
     user.email_verified_at = None
 
     with pytest.raises(ValueError):
-        auth_notifications.queue_password_changed_notification(
+        notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=datetime.now(timezone.utc),
@@ -63,7 +63,7 @@ def test_password_changed_email_contains_recovery_link(
     changed_at = datetime.now(timezone.utc)
 
     notification = (
-        auth_notifications.queue_password_changed_notification(
+        notifications.queue_password_changed_notification(
             user=user,
             destination=user.email,
             changed_at=changed_at,
@@ -77,12 +77,12 @@ def test_password_changed_email_contains_recovery_link(
         return "test-mailjet-message-123"
 
     monkeypatch.setattr(
-        auth_notifications,
+        notifications,
         "send_transactional_email",
         fake_send_transactional_email,
     )
 
-    message_id = auth_notifications.handle_auth_email_notification(
+    message_id = notifications.handle_auth_email_notification(
         notification,
     )
 
@@ -137,7 +137,7 @@ def test_email_change_confirmation_notification_sends_link_and_scrubs_token(
     new_email = "new-address@example.com"
     raw_token = "email-change-test-token"
 
-    notification = auth_notifications.queue_email_change_notification(
+    notification = notifications.queue_email_change_notification(
         user=user,
         destination=new_email,
         raw_token=raw_token,
@@ -161,12 +161,12 @@ def test_email_change_confirmation_notification_sends_link_and_scrubs_token(
         return "test-confirmation-message-123"
 
     monkeypatch.setattr(
-        auth_notifications,
+        notifications,
         "send_transactional_email",
         fake_send_transactional_email,
     )
 
-    message_id = auth_notifications.handle_auth_email_notification(
+    message_id = notifications.handle_auth_email_notification(
         notification,
     )
 
@@ -206,7 +206,7 @@ def test_email_change_recovery_notification_sends_link_and_scrubs_token(
     proposed_email = "new-address@example.com"
     raw_token = "email-recovery-test-token"
 
-    notification = auth_notifications.queue_email_recovery_notification(
+    notification = notifications.queue_email_recovery_notification(
         user=user,
         destination=user.email,
         raw_token=raw_token,
@@ -231,12 +231,12 @@ def test_email_change_recovery_notification_sends_link_and_scrubs_token(
         return "test-recovery-message-123"
 
     monkeypatch.setattr(
-        auth_notifications,
+        notifications,
         "send_transactional_email",
         fake_send_transactional_email,
     )
 
-    message_id = auth_notifications.handle_auth_email_notification(
+    message_id = notifications.handle_auth_email_notification(
         notification,
     )
 

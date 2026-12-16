@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+
+{% from "_macros.html" import render_flashes %}
+
+{% block title %}Tutor Tim | Administration{% endblock %}
+
+{% block main_class %}admin-main{% endblock %}
+
+{% block head %}
+
+<link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/admin.css') }}"
+>
+
+{% endblock %}
+
+
+{% block main %}
+
+<div class="admin-app">
+
+    <aside class="admin-sidebar">
+
+        <div class="admin-sidebar-brand">
+
+            <span class="eyebrow">
+                Workspace
+            </span>
+
+            <h2>Administration</h2>
+
+        </div>
+
+
+        <nav class="admin-sidebar-nav" aria-label="Administrator navigation">
+
+            <section class="admin-nav-section">
+
+                <h3>Workspace</h3>
+
+                <a
+                        href="{{ url_for('admin.dashboard') }}"
+                        class="admin-nav-link{% if request.endpoint == 'admin.dashboard' %} active{% endif %}"
+                        {% if request.endpoint== 'admin.dashboard' %}
+                aria-current="page"
+                {% endif %}
+                >
+                <span aria-hidden="true">⌂</span>
+                Admin dashboard
+                </a>
+
+                <a
+                        href="{{ url_for('admin.students') }}"
+                        class="admin-nav-link{% if request.endpoint in ['admin.students', 'admin.student_detail', 'admin.activate_student', 'admin.deactivate_student'] %} active{% endif %}"
+                        {% if request.endpoint in ['admin.students', 'admin.student_detail', 'admin.activate_student',
+                'admin.deactivate_student'] %}
+                aria-current="page"
+                {% endif %}
+                >
+                <span aria-hidden="true">♙</span>
+                Students
+                </a>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true"
+                      title="Coming in a later milestone">
+                    <span aria-hidden="true">▦</span>
+                    Lessons
+                </span>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true"
+                      title="Coming in a later milestone">
+                    <span aria-hidden="true">◷</span>
+                    Availability
+                </span>
+
+            </section>
+
+
+            <section class="admin-nav-section">
+
+                <h3>Configuration</h3>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true">
+                    <span aria-hidden="true">▤</span>
+                    Lesson types
+                </span>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true">
+                    <span aria-hidden="true">▣</span>
+                    Packages
+                </span>
+
+            </section>
+
+
+            <section class="admin-nav-section">
+
+                <h3>Finance</h3>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true">
+                    <span aria-hidden="true">◈</span>
+                    Credits
+                </span>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true">
+                    <span aria-hidden="true">▱</span>
+                    Payments
+                </span>
+
+            </section>
+
+
+        </nav>
+
+
+        <div class="admin-sidebar-footer">
+
+            <a
+                    href="{{ url_for('admin.account') }}"
+                    class="admin-nav-link{% if request.endpoint == 'admin.account' %} active{% endif %}"
+            >
+                Account settings
+            </a>
+
+            <a
+                    href="{{ url_for('auth.reauthenticate') }}"
+                    class="admin-nav-link"
+            >
+                Account security
+            </a>
+
+            <a
+                    href="{{ url_for('main.home') }}"
+                    class="admin-nav-link"
+            >
+                View public website
+            </a>
+
+        </div>
+
+    </aside>
+
+
+    <div class="admin-workspace">
+
+        <header class="admin-topbar">
+
+            <div>
+                <span class="admin-topbar-label">
+                    Administrator workspace
+                </span>
+            </div>
+
+            <div class="admin-user-info">
+
+                <span class="admin-user-name">
+                    {{ current_user.name }}
+                </span>
+
+                <span class="admin-user-role">
+                    Administrator
+                </span>
+
+            </div>
+
+        </header>
+
+
+        <div class="admin-content">
+
+            {{ render_flashes("admin-flashes", "admin-flash") }}
+
+            {% block admin_content %}{% endblock %}
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,15 +1,98 @@
-from flask import Blueprint, redirect, url_for, render_template, make_response
+from datetime import datetime, timezone
+
+from flask import (
+    Blueprint,
+    abort,
+    flash,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_limiter.util import get_remote_address
 from flask_login import current_user
+from sqlalchemy import func, or_, select
 
-from web import limiter
+from web import db, limiter
 from web.decorators import sensitive_token_response_headers, user_role_required
+from web.forms.admin import AdminStudentSearchForm, StudentStatusForm
 from web.forms.student import AccountForm
-from web.models.user import UserRole
+from web.models import Lesson, Package, StudentPackage
+from web.models.lesson import LessonStatus, LessonType
+from web.models.user import User, UserRole
+from web.services.audit import record_user_audit_event
 from web.services.database import commit_session
+from web.services.student.admin import (
+    StudentStatusUnchangedError,
+    StudentNotFoundError,
+    set_student_active,
+)
 
 admin = Blueprint('admin', __name__, url_prefix="/admin")
 
+STUDENT_PAGE_SIZE = 20
+
+
+# ==================================================
+# DASHBOARD
+# ==================================================
+
+@admin.get("/")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def dashboard():
+    """Display an operational overview for administrators."""
+
+    now = datetime.now(timezone.utc)
+
+    metrics = {
+        "active_students": db.session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.role == UserRole.STUDENT,
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+                User.anonymized_at.is_(None),
+            ),
+        ) or 0,
+
+        "upcoming_booked_lessons": db.session.scalar(
+            select(func.count())
+            .select_from(Lesson)
+            .where(
+                Lesson.status == LessonStatus.BOOKED,
+                Lesson.start_at >= now,
+                Lesson.archived_at.is_(None),
+            ),
+        ) or 0,
+
+        "active_lesson_types": db.session.scalar(
+            select(func.count())
+            .select_from(LessonType)
+            .where(
+                LessonType.is_active.is_(True),
+            ),
+        ) or 0,
+
+        "active_packages": db.session.scalar(
+            select(func.count())
+            .select_from(Package)
+            .where(
+                Package.is_active.is_(True),
+            ),
+        ) or 0,
+    }
+
+    return render_template(
+        "admin/dashboard.html",
+        metrics=metrics,
+    )
+
+
+# ==================================================
+# ADMINISTRATOR ACCOUNT
+# ==================================================
 
 @admin.route(
     "/account",
@@ -31,8 +114,29 @@ def account():
 
     if form.validate_on_submit():
 
-        current_user.name = form.name.data
-        current_user.timezone = form.timezone.data
+        old_values = {
+            "name": current_user.name,
+            "timezone": current_user.timezone,
+        }
+
+        new_values = {
+            "name": form.name.data,
+            "timezone": form.timezone.data,
+        }
+
+        if old_values != new_values:
+
+            current_user.name = form.name.data
+            current_user.timezone = form.timezone.data
+
+            record_user_audit_event(
+                actor=current_user,
+                action="administrator.profile_updated",
+                entity_type="user",
+                entity_id=current_user.id,
+                old_values=old_values,
+                new_values=new_values,
+            )
 
         if commit_session(
                 success_message="Administrator account updated.",
@@ -42,11 +146,295 @@ def account():
                 code=303,
             )
 
-    response = make_response(
-        render_template(
-            "admin/account.html",
-            form=form,
+    return render_template(
+        "admin/account.html",
+        form=form,
+    )
+
+
+# ==================================================
+# STUDENT LOOKUP HELPERS
+# ==================================================
+
+def _get_student(student_id: int) -> User | None:
+    return db.session.scalar(
+        select(User)
+        .where(
+            User.id == student_id,
+            User.role == UserRole.STUDENT,
+            User.deleted_at.is_(None),
+            User.anonymized_at.is_(None),
         ),
     )
 
-    return response
+
+def _render_student_detail(
+    student: User,
+    status_form: StudentStatusForm,
+    *,
+    status_code: int = 200,
+):
+    lesson_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(Lesson)
+            .where(
+                Lesson.student_id == student.id,
+                Lesson.archived_at.is_(None),
+            ),
+        ) or 0
+    )
+
+    package_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(StudentPackage)
+            .where(
+                StudentPackage.student_id == student.id,
+            ),
+        ) or 0
+    )
+
+    return render_template(
+        "admin/students/detail.html",
+        student=student,
+        status_form=status_form,
+        lesson_count=lesson_count,
+        package_count=package_count,
+    ), status_code
+
+
+# ==================================================
+# STUDENT DIRECTORY
+# ==================================================
+
+@admin.get("/students")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def students():
+    form = AdminStudentSearchForm(
+        formdata=request.args,
+    )
+
+    # Validate GET parameters explicitly.
+    if not form.validate():
+        abort(400)
+
+    query = (form.q.data or "").strip()
+    status = form.status.data or "all"
+
+    # Parse the page number.
+    try:
+        requested_page = int(
+            request.args.get("page", "1"),
+        )
+    except (TypeError, ValueError):
+        abort(400)
+
+    if requested_page < 1:
+        abort(400)
+
+    filters = [
+        User.role == UserRole.STUDENT,
+        User.deleted_at.is_(None),
+        User.anonymized_at.is_(None),
+    ]
+
+    # Filter by account status.
+    if status == "active":
+        filters.append(
+            User.is_active.is_(True),
+        )
+
+    elif status == "inactive":
+        filters.append(
+            User.is_active.is_(False),
+        )
+
+    # Search names and contact details.
+    if query:
+        search_pattern = f"%{query}%"
+
+        filters.append(
+            or_(
+                User.name.ilike(search_pattern),
+                User.email.ilike(search_pattern),
+                User.phone_number.ilike(search_pattern),
+            ),
+        )
+
+    # Calculate the total number of matching students.
+    total = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(*filters),
+        ) or 0
+    )
+
+    pages = max(
+        1,
+        (total + STUDENT_PAGE_SIZE - 1) // STUDENT_PAGE_SIZE,
+    )
+
+    # Avoid displaying an empty page when a user requests
+    # a page number beyond the available results.
+    page = min(requested_page, pages)
+
+    students_query = (
+        select(User)
+        .where(*filters)
+        .order_by(
+            func.lower(User.name).asc(),
+            User.id.asc(),
+        )
+        .limit(STUDENT_PAGE_SIZE)
+        .offset(
+            (page - 1) * STUDENT_PAGE_SIZE,
+        )
+    )
+
+    student_records = db.session.scalars(
+        students_query,
+    ).all()
+
+    return render_template(
+        "admin/students/index.html",
+
+        form=form,
+        students=student_records,
+
+        query=query,
+        status=status,
+
+        pagination={
+            "page": page,
+            "pages": pages,
+            "total": total,
+            "per_page": STUDENT_PAGE_SIZE,
+        },
+    )
+
+
+# ==================================================
+# STUDENT DETAIL
+# ==================================================
+
+@admin.get("/students/<int:student_id>")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def student_detail(student_id: int):
+    student = _get_student(student_id)
+
+    if student is None:
+        abort(404)
+
+    return _render_student_detail(
+        student,
+        StudentStatusForm(),
+    )
+
+
+# ==================================================
+# STUDENT STATUS MANAGEMENT
+# ==================================================
+
+def _change_student_status(
+    student_id: int,
+    *,
+    is_active: bool,
+):
+    form = StudentStatusForm()
+
+    if not form.validate_on_submit():
+        student = _get_student(student_id)
+
+        if student is None:
+            abort(404)
+
+        return _render_student_detail(
+            student,
+            form,
+            status_code=400,
+        )
+
+    try:
+        set_student_active(
+            student_id,
+            is_active=is_active,
+            actor=current_user,
+            reason=form.reason.data,
+        )
+    except StudentNotFoundError:
+        abort(404)
+    except StudentStatusUnchangedError:
+        db.session.rollback()
+
+        flash(
+            "The student already has the requested account status.",
+            "notice",
+        )
+
+        return redirect(
+            url_for(
+                "admin.student_detail",
+                student_id=student_id,
+            ),
+            code=303,
+        )
+
+    commit_session(
+        success_message=(
+            "Student account activated."
+            if is_active
+            else "Student account deactivated."
+        ),
+    )
+
+    return redirect(
+        url_for(
+            "admin.student_detail",
+            student_id=student_id,
+        ),
+        code=303,
+    )
+
+
+@admin.post(
+    "/students/<int:student_id>/activate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def activate_student(student_id: int):
+
+    return _change_student_status(
+        student_id,
+        is_active=True,
+    )
+
+
+@admin.post(
+    "/students/<int:student_id>/deactivate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def deactivate_student(student_id: int):
+
+    return _change_student_status(
+        student_id,
+        is_active=False,
+    )

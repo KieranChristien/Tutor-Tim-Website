@@ -1,0 +1,209 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+status_badge,
+render_field,
+render_form_errors
+%}
+
+{% block title %}{{ student.name }} | Student Details{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Student management",
+student.name,
+"View account information and manage student access."
+) %}
+
+<a
+        href="{{ url_for('admin.students') }}"
+        class="btn btn-ghost"
+>
+    Back to students
+</a>
+
+{% endcall %}
+
+
+<div class="admin-detail-grid">
+
+    <section class="admin-card">
+
+        <h2>Account information</h2>
+
+        <dl class="admin-definition-list">
+
+            <div>
+                <dt>Student ID</dt>
+                <dd>{{ student.id }}</dd>
+            </div>
+
+            <div>
+                <dt>Name</dt>
+                <dd>{{ student.name }}</dd>
+            </div>
+
+            <div>
+                <dt>Email address</dt>
+                <dd>{{ student.email or "Not provided" }}</dd>
+            </div>
+
+            <div>
+                <dt>Phone number</dt>
+                <dd>{{ student.phone_number or "Not provided" }}</dd>
+            </div>
+
+            <div>
+                <dt>Contact verification</dt>
+                <dd>
+                    {% if student.email_verified_at or student.phone_verified_at %}
+                    Verified
+                    {% else %}
+                    Not verified
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div>
+                <dt>Timezone</dt>
+                <dd>{{ student.timezone }}</dd>
+            </div>
+
+            <div>
+                <dt>Registered</dt>
+                <dd>{{ student.created_at.strftime("%d %B %Y") }}</dd>
+            </div>
+
+            <div>
+                <dt>Last login</dt>
+                <dd>
+                    {% if student.last_login_at %}
+                    {{ student.last_login_at.strftime("%d %B %Y, %H:%M UTC") }}
+                    {% else %}
+                    Never
+                    {% endif %}
+                </dd>
+            </div>
+
+            <div>
+                <dt>Account status</dt>
+                <dd>
+                    {{ status_badge(student.is_active) }}
+                </dd>
+            </div>
+
+        </dl>
+
+    </section>
+
+
+    <section class="admin-card">
+
+        <h2>Student activity</h2>
+
+        <dl class="admin-definition-list">
+
+            <div>
+                <dt>Recorded lessons</dt>
+                <dd>{{ lesson_count }}</dd>
+            </div>
+
+            <div>
+                <dt>Student packages</dt>
+                <dd>{{ package_count }}</dd>
+            </div>
+
+        </dl>
+
+        <p class="admin-help" style="margin-top: 18px;">
+            Detailed lesson history, package balances and
+            credit transactions will be available in their
+            respective management sections.
+        </p>
+
+    </section>
+
+
+    <section class="admin-card admin-danger-zone">
+
+        <h2>Account access</h2>
+
+        <p class="admin-page-description">
+
+            {% if student.is_active %}
+
+            This account is currently active. Deactivating
+            it will prevent the student from signing in
+            and invalidate their existing sessions.
+
+            {% else %}
+
+            This account is currently inactive. Activating
+            it will allow the student to sign in again.
+
+            {% endif %}
+
+        </p>
+
+
+        <form
+                class="admin-form"
+                method="post"
+
+                action="{% if student.is_active %}
+                {{ url_for(
+                    'admin.deactivate_student',
+                    student_id=student.id
+                ) }}
+            {% else %}
+                {{ url_for(
+                    'admin.activate_student',
+                    student_id=student.id
+                ) }}
+            {% endif %}"
+        >
+
+            {{ status_form.hidden_tag() }}
+
+            {{ render_form_errors(status_form) }}
+
+            {{ render_field(
+            status_form.reason,
+            "This reason will be recorded in the administrator audit log.",
+            "admin-textarea"
+            ) }}
+
+            <div class="admin-form-actions">
+
+                {% if student.is_active %}
+
+                <button
+                        type="submit"
+                        class="btn btn-danger"
+                >
+                    Deactivate student
+                </button>
+
+                {% else %}
+
+                <button
+                        type="submit"
+                        class="btn"
+                >
+                    Activate student
+                </button>
+
+                {% endif %}
+
+            </div>
+
+        </form>
+
+    </section>
+
+</div>
+
+{% endblock %}

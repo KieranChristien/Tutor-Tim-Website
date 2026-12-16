@@ -9,8 +9,8 @@ from web.models.package import CreditTransaction, StudentPackageStatus
 from web.models.payment import PaymentStatus
 from web.services.free_package import claim_free_package
 from web.services.package_purchase import create_package_purchase
-from web.services.payment_processing import confirm_payment_success
-from web.services.payment_refunds import (
+from web.services.payment.processing import confirm_payment_success
+from web.services.payment.refunds import (
     finalize_package_refund,
     record_successful_payment_refund,
 )

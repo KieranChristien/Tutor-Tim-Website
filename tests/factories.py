@@ -405,7 +405,7 @@ def paid_purchase_factory(
         price: Decimal = Decimal("500.00"),
     ):
         from web.models.package import StudentPackageStatus
-        from web.services.payment_processing import confirm_payment_success
+        from web.services.payment.processing import confirm_payment_success
 
         number = next(sequence)
 

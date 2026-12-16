@@ -6,7 +6,7 @@ from web import db
 from web.models.notification import NotificationStatus
 from web.models.outbox import OutboxStatus
 from web.models.payment import PaymentWebhookStatus
-from web.services.payment_webhooks import VerifiedWebhook, persist_verified_webhook
+from web.services.payment.webhooks import VerifiedWebhook, persist_verified_webhook
 from web.services import queue_leases as leases
 
 

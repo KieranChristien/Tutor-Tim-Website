@@ -1,0 +1,178 @@
+{% macro render_flashes(container_class="flash-stack", message_class="flash-message") %}
+{% with messages = get_flashed_messages(with_categories=true) %}
+{% if messages %}
+
+<div
+        class="{{ container_class }}"
+        role="status"
+        aria-live="polite"
+>
+    {% for category, message in messages %}
+
+    {% set safe_category = (
+    category
+    if category in [
+    "success",
+    "error",
+    "danger",
+    "warning",
+    "info",
+    "notice"
+    ]
+    else "notice"
+    ) %}
+
+    <div class="{{ message_class }} {{ safe_category }}">
+        {{ message }}
+    </div>
+
+    {% endfor %}
+</div>
+
+{% endif %}
+{% endwith %}
+{% endmacro %}
+
+
+{% macro page_header(eyebrow, title, description=None) %}
+
+<header class="admin-page-header">
+
+    <div>
+        {% if eyebrow %}
+        <p class="eyebrow">{{ eyebrow }}</p>
+        {% endif %}
+
+        <h1>{{ title }}</h1>
+
+        {% if description %}
+        <p class="admin-page-description">
+            {{ description }}
+        </p>
+        {% endif %}
+    </div>
+
+    {% if caller is defined %}
+    <div class="admin-page-actions">
+        {{ caller() }}
+    </div>
+    {% endif %}
+
+</header>
+
+{% endmacro %}
+
+
+{% macro status_badge(active, active_label="Active", inactive_label="Inactive") %}
+
+{% if active %}
+<span class="admin-badge admin-badge--active">
+            {{ active_label }}
+        </span>
+{% else %}
+<span class="admin-badge admin-badge--inactive">
+            {{ inactive_label }}
+        </span>
+{% endif %}
+
+{% endmacro %}
+
+
+{% macro render_field(field, help_text=None, input_class="admin-input") %}
+
+<div class="admin-form-field{% if field.errors %} has-errors{% endif %}">
+
+    {{ field.label(class_="admin-label") }}
+
+    {{ field(class_=input_class) }}
+
+    {% if help_text %}
+    <p class="admin-help">
+        {{ help_text }}
+    </p>
+    {% endif %}
+
+    {% if field.errors %}
+    <ul class="admin-field-errors">
+        {% for error in field.errors %}
+        <li>{{ error }}</li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+</div>
+
+{% endmacro %}
+
+
+{% macro render_form_errors(form) %}
+
+{% if form.csrf_token is defined and form.csrf_token.errors %}
+
+<div class="admin-form-errors" role="alert">
+
+    {% for error in form.csrf_token.errors %}
+    <p>{{ error }}</p>
+    {% endfor %}
+
+</div>
+
+{% endif %}
+
+{% endmacro %}
+
+
+{% macro render_empty_state(title, description) %}
+
+<div class="admin-empty-state">
+
+    <h3>{{ title }}</h3>
+
+    <p>{{ description }}</p>
+
+</div>
+
+{% endmacro %}
+
+
+{% macro render_pagination(page, pages, endpoint, query=None, status=None) %}
+
+{% if pages > 1 %}
+
+<nav class="admin-pagination" aria-label="Pagination">
+
+    {% if page > 1 %}
+    <a href="{{ url_for(
+                    endpoint,
+                    page=page - 1,
+                    q=query or None,
+                    status=status
+                ) }}">
+        Previous
+    </a>
+    {% else %}
+    <span class="is-disabled">Previous</span>
+    {% endif %}
+
+    <span>
+                Page {{ page }} of {{ pages }}
+            </span>
+
+    {% if page < pages %}
+    <a href="{{ url_for(
+                    endpoint,
+                    page=page + 1,
+                    q=query or None,
+                    status=status
+                ) }}">
+        Next
+    </a>
+    {% else %}
+    <span class="is-disabled">Next</span>
+    {% endif %}
+
+</nav>
+
+{% endif %}
+
+{% endmacro %}

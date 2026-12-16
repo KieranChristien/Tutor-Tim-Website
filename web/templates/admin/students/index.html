@@ -1,0 +1,152 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+render_field,
+status_badge,
+render_empty_state,
+render_pagination
+%}
+
+{% block title %}Students | Tutor Tim Administration{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Workspace",
+"Students",
+"Search and manage registered student accounts."
+) %}
+{% endcall %}
+
+
+<section class="admin-card">
+
+    <form
+            class="admin-filter-form"
+            method="get"
+            action="{{ url_for('admin.students') }}"
+    >
+
+        {{ render_field(form.q) }}
+
+        {{ render_field(form.status) }}
+
+        <button type="submit" class="btn">
+            Search
+        </button>
+
+        <a
+                href="{{ url_for('admin.students') }}"
+                class="btn btn-ghost"
+        >
+            Clear
+        </a>
+
+    </form>
+
+
+    <div class="admin-table-heading">
+
+        <p class="admin-page-description">
+            {{ pagination.total }}
+            student{% if pagination.total != 1 %}s{% endif %} found.
+        </p>
+
+    </div>
+
+
+    {% if students %}
+
+    <div class="admin-table-wrapper">
+
+        <table class="admin-table">
+
+            <thead>
+            <tr>
+                <th>Student</th>
+                <th>Contact</th>
+                <th>Verification</th>
+                <th>Status</th>
+                <th>Registered</th>
+            </tr>
+            </thead>
+
+            <tbody>
+
+            {% for student in students %}
+
+            <tr>
+
+                <td>
+                    <a href="{{ url_for(
+                                    'admin.student_detail',
+                                    student_id=student.id
+                                ) }}">
+                        {{ student.name }}
+                    </a>
+                </td>
+
+                <td>
+                    {{ student.email or student.phone_number or "—" }}
+                </td>
+
+                <td>
+                    {% if student.email_verified_at or student.phone_verified_at %}
+                    Verified
+                    {% else %}
+                    Not verified
+                    {% endif %}
+                </td>
+
+                <td>
+                    {{ status_badge(student.is_active) }}
+                </td>
+
+                <td>
+                    {{ student.created_at.strftime("%d %b %Y") }}
+                </td>
+
+            </tr>
+
+            {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    {% else %}
+
+    {% if query or status != "all" %}
+
+    {{ render_empty_state(
+    "No matching students",
+    "Try changing your search terms or account-status filter."
+    ) }}
+
+    {% else %}
+
+    {{ render_empty_state(
+    "No students yet",
+    "Registered students will appear here."
+    ) }}
+
+    {% endif %}
+
+    {% endif %}
+
+
+    {{ render_pagination(
+    pagination.page,
+    pagination.pages,
+    "admin.students",
+    query,
+    status
+    ) }}
+
+</section>
+
+{% endblock %}

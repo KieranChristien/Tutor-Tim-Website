@@ -20,7 +20,7 @@ from web.security.passwords import (
     password_hash_fingerprint,
     verify_password_hash,
 )
-from web.services.auth_tokens import issue_auth_token
+from web.services.auth.tokens import issue_auth_token
 
 
 # ---------------------------------------------------------------------------
@@ -745,7 +745,7 @@ def test_password_reset_revokes_other_outstanding_auth_tokens(
     assert other_token.used_at is None
 
     # The old contact-change token is no longer inspectable/consumable.
-    from web.services.auth_tokens import inspect_auth_token
+    from web.services.auth.tokens import inspect_auth_token
 
     assert inspect_auth_token(
         raw_token=other_raw_token,
@@ -795,7 +795,7 @@ def test_password_reset_email_handler_sends_link_and_scrubs_encrypted_token(
     user_factory,
     monkeypatch,
 ):
-    from web.services.auth_notifications import (
+    from web.services.auth.notifications import (
         handle_auth_email_notification,
         queue_password_reset_notification,
     )
@@ -817,7 +817,7 @@ def test_password_reset_email_handler_sends_link_and_scrubs_encrypted_token(
         return "test-mailjet-message-id"
 
     monkeypatch.setattr(
-        "web.services.auth_notifications.send_transactional_email",
+        "web.services.auth.notifications.send_transactional_email",
         fake_send_transactional_email,
     )
 
@@ -849,9 +849,7 @@ def test_password_reset_email_handler_rejects_non_email_notification(
 ):
     from web.models.notification import Notification
 
-    from web.services.auth_notifications import (
-        handle_auth_email_notification,
-    )
+    from web.services.auth.notifications import handle_auth_email_notification
 
     user = make_verified_user(user_factory)
 

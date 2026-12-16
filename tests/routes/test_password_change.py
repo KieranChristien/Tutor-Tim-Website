@@ -8,7 +8,7 @@ from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.notification import AuthNotificationTemplate, Notification
 from web.security.passwords import verify_password_hash
-from web.services.auth_tokens import issue_auth_token
+from web.services.auth.tokens import issue_auth_token
 
 NEW_PASSWORD = "NewSecurePassword456"
 

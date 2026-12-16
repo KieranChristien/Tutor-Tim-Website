@@ -9,7 +9,7 @@ from web.models.payment import (
     PaymentWebhookEvent,
     PaymentWebhookStatus,
 )
-from web.services.payment_webhooks import (
+from web.services.payment.webhooks import (
     VerifiedWebhook,
     WebhookConflictError,
     persist_verified_webhook,

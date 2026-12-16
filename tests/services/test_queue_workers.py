@@ -125,7 +125,7 @@ def test_worker_batch_size_validation(outbox_factory):
 
 def test_webhook_worker_processes_and_acknowledges_verified_event():
     from web.models.payment import PaymentProvider, PaymentWebhookStatus
-    from web.services.payment_webhooks import VerifiedWebhook, persist_verified_webhook
+    from web.services.payment.webhooks import VerifiedWebhook, persist_verified_webhook
 
     event, _ = persist_verified_webhook(
         VerifiedWebhook(
@@ -149,7 +149,7 @@ def test_webhook_worker_processes_and_acknowledges_verified_event():
 
 def test_webhook_worker_retries_handler_failure(monkeypatch):
     from web.models.payment import PaymentProvider, PaymentWebhookStatus
-    from web.services.payment_webhooks import VerifiedWebhook, persist_verified_webhook
+    from web.services.payment.webhooks import VerifiedWebhook, persist_verified_webhook
 
     event, _ = persist_verified_webhook(
         VerifiedWebhook(

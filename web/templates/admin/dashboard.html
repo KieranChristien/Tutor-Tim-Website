@@ -1,0 +1,106 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import page_header %}
+
+{% block title %}Admin Dashboard | Tutor Tim{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Administration",
+"Admin dashboard",
+"An overview of the current tutoring operation."
+) %}
+{% endcall %}
+
+
+<section
+        class="admin-dashboard"
+        aria-label="Operational summary"
+>
+
+    <article class="admin-metric">
+
+        <p class="admin-metric-label">
+            Active students
+        </p>
+
+        <strong class="admin-metric-value">
+            {{ metrics.active_students }}
+        </strong>
+
+    </article>
+
+
+    <article class="admin-metric">
+
+        <p class="admin-metric-label">
+            Upcoming booked lessons
+        </p>
+
+        <strong class="admin-metric-value">
+            {{ metrics.upcoming_booked_lessons }}
+        </strong>
+
+    </article>
+
+
+    <article class="admin-metric">
+
+        <p class="admin-metric-label">
+            Active lesson types
+        </p>
+
+        <strong class="admin-metric-value">
+            {{ metrics.active_lesson_types }}
+        </strong>
+
+    </article>
+
+
+    <article class="admin-metric">
+
+        <p class="admin-metric-label">
+            Active packages
+        </p>
+
+        <strong class="admin-metric-value">
+            {{ metrics.active_packages }}
+        </strong>
+
+    </article>
+
+</section>
+
+
+<section class="admin-card" style="margin-top: 28px;">
+
+    <h2>Administrator tools</h2>
+
+    <p class="admin-page-description">
+        Manage student accounts and the resources used
+        by your tutoring operation.
+    </p>
+
+    <div class="admin-page-actions" style="margin-top: 22px;">
+
+        <a
+                href="{{ url_for('admin.students') }}"
+                class="btn"
+        >
+            Manage students
+        </a>
+
+        <a
+                href="{{ url_for('admin.account') }}"
+                class="btn btn-ghost"
+        >
+            Administrator settings
+        </a>
+
+    </div>
+
+</section>
+
+{% endblock %}

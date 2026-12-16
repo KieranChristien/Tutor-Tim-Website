@@ -5,7 +5,7 @@ from tests.support.authentication import login, login_as
 from tests.support.users import TEST_PASSWORD, make_verified_user
 from web import db
 from web.models.auth import AuthTokenPurpose, AuthToken
-from web.services.auth_tokens import issue_auth_token
+from web.services.auth.tokens import issue_auth_token
 from web.models.notification import AuthNotificationTemplate, Notification
 
 

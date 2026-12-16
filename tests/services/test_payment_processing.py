@@ -5,7 +5,7 @@ from web import db
 from web.models.outbox import OutboxEvent
 from web.models.package import CreditTransaction, StudentPackageStatus
 from web.models.payment import PaymentStatus
-from web.services.payment_processing import (
+from web.services.payment.processing import (
     PaymentProcessingError,
     confirm_payment_success,
     record_payment_cancellation,

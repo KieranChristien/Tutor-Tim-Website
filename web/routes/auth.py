@@ -12,7 +12,7 @@ from flask import (
     render_template,
     request,
     session,
-    url_for, after_this_request,
+    url_for,
 )
 from flask_limiter.util import get_remote_address
 from flask_login import (
@@ -31,7 +31,6 @@ from web.extensions import (
     limiter,
     login_manager,
 )
-from web.models.audit_log import AuditActorType, AuditLog
 from web.forms.auth import (
     ChangeEmailForm,
     ChangePasswordForm,
@@ -55,7 +54,11 @@ from web.security.rate_limits import (
     login_pair_key,
     pending_verification_key,
 )
-from web.services.auth import (
+from web.services.audit import (
+    record_unauthenticated_audit_event,
+    record_user_audit_event,
+)
+from web.services.auth.users import (
     InvalidCredentialsError,
     UserAlreadyRegisteredError,
     UserLoginError,
@@ -65,13 +68,14 @@ from web.services.auth import (
     register_user,
     verify_user_password,
 )
-from web.services.auth_notifications import (
+from web.services.auth.notifications import (
     queue_email_change_notification,
     queue_email_recovery_notification,
+    queue_password_changed_notification,
     queue_password_reset_notification,
-    queue_verification_notification, queue_password_changed_notification,
+    queue_verification_notification,
 )
-from web.services.auth_tokens import (
+from web.services.auth.tokens import (
     InvalidAuthTokenError,
     consume_auth_token,
     inspect_auth_token,
@@ -304,20 +308,15 @@ def register():
             raw_token=raw_token,
         )
 
-        audit_log = AuditLog(
-            actor_user_id=user.id,
-            actor_type=AuditActorType.USER,
+        record_user_audit_event(
+            actor=user,
             action="auth.registration.succeeded",
             entity_type="user",
             entity_id=str(user.id),
-            metadata_={
+            metadata={
                 "identifier_type": identifier_type,
             },
-            ip_address=request.remote_addr,
-            user_agent=request.user_agent.string[:500] or None,
         )
-
-        db.session.add(audit_log)
 
         if not commit_session(
                 error_message=None,
@@ -390,20 +389,14 @@ def login():
                 "error",
             )
 
-            audit_log = AuditLog(
-                actor_user_id=None,
-                actor_type=AuditActorType.UNAUTHENTICATED,
+            record_unauthenticated_audit_event(
                 action="auth.login.failed",
                 entity_type="login_identifier",
                 entity_id=identifier_fingerprint(),
-                metadata_={
+                metadata={
                     "identifier_type": identifier_type,
                 },
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
             )
-
-            db.session.add(audit_log)
 
             if not commit_session(
                     error_message=None,
@@ -508,21 +501,16 @@ def login():
         # Record the successful login.
         user.last_login_at = datetime.now(timezone.utc)
 
-        audit_log = AuditLog(
-            actor_user_id=user.id,
-            actor_type=AuditActorType.USER,
+        record_user_audit_event(
+            actor=user,
             action="auth.login.succeeded",
             entity_type="user",
             entity_id=str(user.id),
-            metadata_={
+            metadata={
                 "identifier_type": identifier_type,
                 "identifier_fingerprint": identifier_fingerprint(),
             },
-            ip_address=request.remote_addr,
-            user_agent=request.user_agent.string[:500] or None,
         )
-
-        db.session.add(audit_log)
 
         if not commit_session(
                 error_message=None,
@@ -604,18 +592,12 @@ def reauthenticate():
                 "Incorrect password. Please try again.",
             )
 
-            audit_log = AuditLog(
-                actor_user_id=current_user.id,
-                actor_type=AuditActorType.USER,
+            record_user_audit_event(
+                actor=current_user,
                 action="auth.reauthentication.failed",
                 entity_type="user",
                 entity_id=str(current_user.id),
-                metadata_={},
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
             )
-
-            db.session.add(audit_log)
 
             if not commit_session(
                     error_message=None,
@@ -626,18 +608,12 @@ def reauthenticate():
                 abort(500)
 
         else:
-            audit_log = AuditLog(
-                actor_user_id=current_user.id,
-                actor_type=AuditActorType.USER,
+            record_user_audit_event(
+                actor=current_user,
                 action="auth.reauthentication.succeeded",
                 entity_type="user",
                 entity_id=str(current_user.id),
-                metadata_={},
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
             )
-
-            db.session.add(audit_log)
 
             if not commit_session(
                     error_message=None,
@@ -714,19 +690,14 @@ def change_password():
                 "Your current password is incorrect.",
             )
 
-            db.session.add(
-                AuditLog(
-                    actor_user_id=user.id,
-                    actor_type=AuditActorType.USER,
-                    action="auth.password_change.failed",
-                    entity_type="user",
-                    entity_id=str(user.id),
-                    metadata_={
-                        "reason": "incorrect_current_password",
-                    },
-                    ip_address=request.remote_addr,
-                    user_agent=request.user_agent.string[:500] or None,
-                ),
+            record_user_audit_event(
+                actor=user,
+                action="auth.password_change.failed",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata={
+                    "reason": "incorrect_current_password",
+                },
             )
 
             if not commit_session(
@@ -804,22 +775,17 @@ def change_password():
         # Record successful password change.
         # --------------------------------------------------
 
-        db.session.add(
-            AuditLog(
-                actor_user_id=user.id,
-                actor_type=AuditActorType.USER,
-                action="auth.password_change.succeeded",
-                entity_type="user",
-                entity_id=str(user.id),
-                metadata_={
-                    "method": "authenticated_user",
-                    "security_notification_queued": (
-                            notification_destination is not None
-                    ),
-                },
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
-            ),
+        record_user_audit_event(
+            actor=user,
+            action="auth.password_change.succeeded",
+            entity_type="user",
+            entity_id=str(user.id),
+            metadata={
+                "method": "authenticated_user",
+                "security_notification_queued": (
+                        notification_destination is not None
+                ),
+            },
         )
 
         # --------------------------------------------------
@@ -871,17 +837,12 @@ def change_password():
 @login_required
 @limiter.limit("10 per minute")
 def logout():
-    audit_log = AuditLog(
-        actor_user_id=current_user.id,
-        actor_type=AuditActorType.USER,
+    record_user_audit_event(
+        actor=current_user,
         action="auth.logout.succeeded",
         entity_type="user",
         entity_id=str(current_user.id),
-        ip_address=request.remote_addr,
-        user_agent=request.user_agent.string[:500] or None,
     )
-
-    db.session.add(audit_log)
 
     if not commit_session(
             error_message=None,
@@ -958,20 +919,12 @@ def verify_email():
                 timezone.utc,
             )
 
-            audit_log = AuditLog(
-                actor_user_id=user.id,
-                actor_type=AuditActorType.USER,
+            record_user_audit_event(
+                actor=user,
                 action="auth.email.verified",
                 entity_type="user",
                 entity_id=str(user.id),
-                metadata_={},
-                ip_address=request.remote_addr,
-                user_agent=(
-                        request.user_agent.string[:500] or None
-                ),
             )
-
-            db.session.add(audit_log)
 
             if not commit_session(
                     error_message=None,
@@ -1080,19 +1033,11 @@ def verify_phone():
                 timezone.utc,
             )
 
-            db.session.add(
-                AuditLog(
-                    actor_user_id=user.id,
-                    actor_type=AuditActorType.USER,
-                    action="auth.phone.verified",
-                    entity_type="user",
-                    entity_id=str(user.id),
-                    metadata_={},
-                    ip_address=request.remote_addr,
-                    user_agent=(
-                            request.user_agent.string[:500] or None
-                    ),
-                ),
+            record_user_audit_event(
+                actor=user,
+                action="auth.phone.verified",
+                entity_type="user",
+                entity_id=str(user.id),
             )
 
             if not commit_session(
@@ -1273,21 +1218,13 @@ def verification_pending():
                 raw_token=raw_token,
             )
 
-            db.session.add(
-                AuditLog(
-                    actor_user_id=None,
-                    actor_type=AuditActorType.UNAUTHENTICATED,
-                    action="auth.verification.resent",
-                    entity_type="user",
-                    entity_id=str(user.id),
-                    metadata_={
-                        "purpose": purpose.value,
-                    },
-                    ip_address=request.remote_addr,
-                    user_agent=(
-                            request.user_agent.string[:500] or None
-                    ),
-                ),
+            record_unauthenticated_audit_event(
+                action="auth.verification.resent",
+                entity_type="user",
+                entity_id=identifier_fingerprint(),
+                metadata={
+                    "purpose": purpose.value,
+                },
             )
 
             if not commit_session(
@@ -1400,22 +1337,14 @@ def forgot_password():
                     raw_token=raw_token,
                 )
 
-                db.session.add(
-                    AuditLog(
-                        actor_user_id=None,
-                        actor_type=AuditActorType.UNAUTHENTICATED,
-                        action="auth.password_reset.requested",
-                        entity_type="user",
-                        entity_id=str(user.id),
-                        metadata_={
-                            "identifier_type": "email",
-                            "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
-                        },
-                        ip_address=request.remote_addr,
-                        user_agent=(
-                                request.user_agent.string[:500] or None
-                        ),
-                    ),
+                record_unauthenticated_audit_event(
+                    action="auth.password_reset.requested",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    metadata={
+                        "identifier_type": "email",
+                        "purpose": AuthTokenPurpose.RESET_PASSWORD.value,
+                    },
                 )
 
                 if not commit_session(
@@ -1559,21 +1488,13 @@ def password_reset(token: str):
             ),
         )
 
-        db.session.add(
-            AuditLog(
-                actor_user_id=None,
-                actor_type=AuditActorType.UNAUTHENTICATED,
-                action="auth.password_reset.succeeded",
-                entity_type="user",
-                entity_id=str(user.id),
-                metadata_={
-                    "method": "email_token",
-                },
-                ip_address=request.remote_addr,
-                user_agent=(
-                        request.user_agent.string[:500] or None
-                ),
-            ),
+        record_unauthenticated_audit_event(
+            action="auth.password_reset.succeeded",
+            entity_type="user",
+            entity_id=str(user.id),
+            metadata={
+                "method": "email_token",
+            },
         )
 
         if not commit_session(
@@ -1657,19 +1578,14 @@ def change_email():
                 "Your current password is incorrect.",
             )
 
-            db.session.add(
-                AuditLog(
-                    actor_user_id=user.id,
-                    actor_type=AuditActorType.USER,
-                    action="auth.email_change.failed",
-                    entity_type="user",
-                    entity_id=str(user.id),
-                    metadata_={
-                        "reason": "incorrect_current_password",
-                    },
-                    ip_address=request.remote_addr,
-                    user_agent=request.user_agent.string[:500] or None,
-                ),
+            record_user_audit_event(
+                actor=user,
+                action="auth.email_change.failed",
+                entity_type="user",
+                entity_id=str(user.id),
+                metadata={
+                    "reason": "incorrect_current_password",
+                },
             )
 
             if not commit_session(
@@ -1743,26 +1659,21 @@ def change_email():
                     proposed_email=new_email,
                 )
 
-                db.session.add(
-                    AuditLog(
-                        actor_user_id=user.id,
-                        actor_type=AuditActorType.USER,
-                        action="auth.email_change.requested",
-                        entity_type="user",
-                        entity_id=str(user.id),
-                        old_values={
-                            "email": old_email,
-                        },
-                        new_values={
-                            "email": new_email,
-                        },
-                        metadata_={
-                            "method": "confirmed_email_change",
-                            "recovery_notification_sent": True,
-                        },
-                        ip_address=request.remote_addr,
-                        user_agent=request.user_agent.string[:500] or None,
-                    ),
+                record_user_audit_event(
+                    actor=user,
+                    action="auth.email_change.requested",
+                    entity_type="user",
+                    entity_id=str(user.id),
+                    old_values={
+                        "email": old_email,
+                    },
+                    new_values={
+                        "email": new_email,
+                    },
+                    metadata={
+                        "method": "confirmed_email_change",
+                        "recovery_notification_sent": True,
+                    },
                 )
 
                 if not commit_session(
@@ -1896,21 +1807,14 @@ def confirm_email_change():
             .values(revoked_at=now),
         )
 
-        db.session.add(
-            AuditLog(
-                actor_user_id=user.id,
-                actor_type=AuditActorType.USER,
-                action="auth.email_change.succeeded",
-                entity_type="user",
-                entity_id=str(user.id),
-                metadata_={
-                    "method": "email_token",
-                },
-                ip_address=request.remote_addr,
-                user_agent=(
-                        request.user_agent.string[:500] or None
-                ),
-            ),
+        record_user_audit_event(
+            actor=user,
+            action="auth.email_change.succeeded",
+            entity_type="user",
+            entity_id=str(user.id),
+            metadata={
+                "method": "email_token",
+            },
         )
 
         if not commit_session(
@@ -2057,25 +1961,19 @@ def recover_email_change():
         user.session_version += 1
 
         # Record the recovery event.
-        db.session.add(
-            AuditLog(
-                actor_user_id=None,
-                actor_type=AuditActorType.SYSTEM,
-                action="auth.email_change.recovered",
-                entity_type="user",
-                entity_id=str(user.id),
-                old_values={
-                    "email": current_email,
-                },
-                new_values={
-                    "email": original_email,
-                },
-                metadata_={
-                    "password_reset_required": True,
-                },
-                ip_address=request.remote_addr,
-                user_agent=request.user_agent.string[:500] or None,
-            ),
+        record_unauthenticated_audit_event(
+            action="auth.email_change.recovered",
+            entity_type="user",
+            entity_id=str(user.id),
+            old_values={
+                "email": current_email,
+            },
+            new_values={
+                "email": original_email,
+            },
+            metadata={
+                "password_reset_required": True,
+            },
         )
 
         # Issue a password-reset token.

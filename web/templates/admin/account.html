@@ -1,48 +1,71 @@
-{% extends "auth/_base.html" %}
-{% from "auth/_macros.html" import render_field, render_form_errors %}
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+render_field,
+render_form_errors
+%}
 
 {% block title %}Administrator Account | Tutor Tim{% endblock %}
 
-{% block eyebrow %}Administrator settings{% endblock %}
 
-{% block heading %}Administrator account{% endblock %}
+{% block admin_content %}
 
-{% block intro %}
-Manage your administrator profile separately from student accounts.
-{% endblock %}
+{% call page_header(
+"Administrator settings",
+"Your account",
+"Manage your administrator profile and preferences."
+) %}
+{% endcall %}
 
-{% block content %}
 
-<form
-        class="auth-form"
-        method="post"
-        action="{{ url_for('admin.account') }}"
->
-    {{ form.hidden_tag() }}
+<section class="admin-card">
 
-    {{ render_form_errors(form) }}
+    <form
+            class="admin-form"
+            method="post"
+            action="{{ url_for('admin.account') }}"
+    >
 
-    {{ render_field(form.name) }}
+        {{ form.hidden_tag() }}
 
-    {{ render_field(form.timezone) }}
+        {{ render_form_errors(form) }}
 
-    <div class="auth-actions">
-        {{ form.submit(class_="btn auth-submit") }}
-    </div>
-</form>
+        {{ render_field(form.name) }}
 
-<div class="auth-note">
-    <h3>Account security</h3>
+        {{ render_field(form.timezone) }}
 
-    <div class="auth-links">
-        <a href="{{ url_for('auth.change_email') }}">
+        <div class="admin-form-actions">
+            {{ form.submit(class_="btn") }}
+        </div>
+
+    </form>
+
+</section>
+
+
+<section class="admin-card" style="margin-top: 22px;">
+
+    <h2>Account security</h2>
+
+    <div class="admin-page-actions">
+
+        <a
+                href="{{ url_for('auth.change_email') }}"
+                class="btn btn-ghost"
+        >
             Change email
         </a>
 
-        <a href="{{ url_for('auth.change_password') }}">
+        <a
+                href="{{ url_for('auth.change_password') }}"
+                class="btn btn-ghost"
+        >
             Change password
         </a>
+
     </div>
-</div>
+
+</section>
 
 {% endblock %}

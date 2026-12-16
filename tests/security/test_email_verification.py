@@ -10,7 +10,7 @@ from web.models.auth import (
     AuthTokenPurpose,
 )
 
-from web.services.auth_tokens import issue_auth_token
+from web.services.auth.tokens import issue_auth_token
 
 
 # ==================================================

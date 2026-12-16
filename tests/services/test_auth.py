@@ -7,7 +7,7 @@ import pytest
 
 from tests.support.users import TEST_PASSWORD
 from web.security.passwords import hash_password, verify_password_hash
-from web.services.auth import (
+from web.services.auth.users import (
     InvalidCredentialsError,
     UserAlreadyRegisteredError,
     UserLoginError,
