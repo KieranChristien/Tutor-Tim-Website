@@ -15,6 +15,7 @@ from web.models.package import (
 )
 from web.models.user import User, UserRole
 from web.services.credit import apply_credit_change
+from web.services.database import flush_session
 from web.services.outbox import enqueue_outbox_event
 
 
@@ -159,7 +160,15 @@ def claim_free_package(
     )
 
     db.session.add(student_package)
-    db.session.flush()
+
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist free student package.",
+            rollback_on_error=False,
+    ):
+        raise FreePackageError(
+            "Unable to create the free package claim.",
+        )
 
     apply_credit_change(
         student_package.id,
@@ -184,5 +193,4 @@ def claim_free_package(
         aggregate_id=student_package.id,
     )
 
-    db.session.flush()
     return student_package

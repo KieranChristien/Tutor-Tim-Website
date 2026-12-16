@@ -166,7 +166,6 @@ def confirm_payment_success(
         aggregate_id=package.id,
     )
 
-    db.session.flush()
     return payment
 
 
@@ -246,7 +245,6 @@ def record_payment_failure(
         aggregate_id=payment.id,
     )
 
-    db.session.flush()
     return payment
 
 
@@ -307,5 +305,4 @@ def record_payment_cancellation(
         aggregate_id=payment.id,
     )
 
-    db.session.flush()
     return payment

@@ -292,7 +292,6 @@ def queue_password_reset_notification(
     )
 
     db.session.add(notification)
-    db.session.flush()
 
     return notification
 
@@ -331,7 +330,6 @@ def queue_password_changed_notification(
     )
 
     db.session.add(notification)
-    db.session.flush()
 
     return notification
 
@@ -383,7 +381,6 @@ def queue_verification_notification(
     )
 
     db.session.add(notification)
-    db.session.flush()
 
     return notification
 
@@ -421,7 +418,6 @@ def queue_email_change_notification(
     )
 
     db.session.add(notification)
-    db.session.flush()
 
     return notification
 
@@ -461,7 +457,6 @@ def queue_email_recovery_notification(
     )
 
     db.session.add(notification)
-    db.session.flush()
 
     return notification
 

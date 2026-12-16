@@ -25,7 +25,7 @@ from web.services.database import commit_session
 from web.services.student.admin import (
     StudentStatusUnchangedError,
     StudentNotFoundError,
-    set_student_active,
+    set_student_active, StudentStatusError,
 )
 
 admin = Blueprint('admin', __name__, url_prefix="/admin")
@@ -373,6 +373,21 @@ def _change_student_status(
         flash(
             "The student already has the requested account status.",
             "notice",
+        )
+
+        return redirect(
+            url_for(
+                "admin.student_detail",
+                student_id=student_id,
+            ),
+            code=303,
+        )
+    except StudentStatusError:
+        db.session.rollback()
+
+        flash(
+            "Unable to update the student's account status. Please try again.",
+            "error",
         )
 
         return redirect(

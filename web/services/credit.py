@@ -18,6 +18,7 @@ from web.models.package import (
 )
 from web.models.payment import Payment, PaymentStatus
 from web.models.user import User, UserRole
+from web.services.database import flush_session
 
 EnumT = TypeVar("EnumT", bound=StrEnum)
 
@@ -646,7 +647,16 @@ def apply_credit_change(
         # validation here: a successful purchase may later be refunded, and a
         # retry of its original purchase event must not grant credits again.
         _reconcile_package_from_ledger(package)
-        db.session.flush()
+
+        if not flush_session(
+                error_message=None,
+                debug_message="Failed to reconcile package credit balance.",
+                rollback_on_error=False,
+        ):
+            raise CreditBalanceInvariantError(
+                "Unable to reconcile the package credit balance.",
+            )
+
         return existing
 
     # ------------------------------------------------------------------
@@ -990,7 +1000,14 @@ def apply_credit_change(
     db.session.add(transaction)
 
     # Flush both changes in the caller's transaction. Do not commit here.
-    db.session.flush()
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist credit ledger transaction.",
+            rollback_on_error=False,
+    ):
+        raise CreditError(
+            "Unable to apply the credit transaction.",
+        )
 
     return transaction
 

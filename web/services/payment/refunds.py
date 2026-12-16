@@ -23,6 +23,7 @@ from web.services.credit import (
     apply_credit_change,
     has_unresolved_package_lessons,
 )
+from web.services.database import flush_session
 from web.services.outbox import enqueue_outbox_event
 
 
@@ -163,6 +164,15 @@ def record_successful_payment_refund(
 
     db.session.add(refund)
 
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist payment refund.",
+            rollback_on_error=False,
+    ):
+        raise PaymentRefundError(
+            "Unable to record the payment refund.",
+        )
+
     payment.refunded_amount = new_total
 
     if fully_refunded:
@@ -200,7 +210,6 @@ def record_successful_payment_refund(
             aggregate_id=package.id,
         )
 
-    db.session.flush()
     return refund
 
 
@@ -293,7 +302,6 @@ def finalize_package_refund(
         aggregate_id=package.id,
     )
 
-    db.session.flush()
     return package
 
 

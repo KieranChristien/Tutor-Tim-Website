@@ -17,6 +17,7 @@ from web.models.payment import (
     PaymentStatus,
 )
 from web.models.user import User, UserRole
+from web.services.database import flush_session
 from web.services.outbox import enqueue_outbox_event
 
 
@@ -189,7 +190,15 @@ def create_package_purchase(
     )
 
     db.session.add(student_package)
-    db.session.flush()
+
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist student package purchase.",
+            rollback_on_error=False,
+    ):
+        raise PackagePurchaseError(
+            "Unable to create the student package purchase.",
+        )
 
     payment = Payment(
         student_package_id=student_package.id,
@@ -204,7 +213,15 @@ def create_package_purchase(
     )
 
     db.session.add(payment)
-    db.session.flush()
+
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist payment for package purchase.",
+            rollback_on_error=False,
+    ):
+        raise PackagePurchaseError(
+            "Unable to create the payment for this purchase.",
+        )
 
     enqueue_outbox_event(
         "package.purchase_created",
@@ -221,7 +238,5 @@ def create_package_purchase(
         aggregate_type="payment",
         aggregate_id=payment.id,
     )
-
-    db.session.flush()
 
     return student_package, payment

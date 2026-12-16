@@ -11,6 +11,7 @@ from web.models.payment import (
     PaymentWebhookEvent,
     PaymentWebhookStatus,
 )
+from web.services.database import flush_session
 
 
 class VerifiedWebhook:
@@ -128,6 +129,14 @@ def persist_verified_webhook(
     )
 
     db.session.add(event)
-    db.session.flush()
+
+    if not flush_session(
+            error_message=None,
+            debug_message="Failed to persist verified payment webhook.",
+            rollback_on_error=False,
+    ):
+        raise WebhookError(
+            "Unable to persist the verified payment webhook.",
+        )
 
     return event, True

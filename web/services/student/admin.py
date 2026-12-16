@@ -142,8 +142,9 @@ def set_student_active(
     )
 
     if not flush_session(
-            rollback_on_error=False,
             error_message=None,
+            debug_message="Failed to update student account status.",
+            rollback_on_error=False,
     ):
         raise StudentStatusError(
             "Unable to update the student's account status.",

@@ -70,7 +70,6 @@ def issue_auth_token(
     )
 
     db.session.add(token)
-    db.session.flush()
 
     return raw_token
 

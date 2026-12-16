@@ -173,7 +173,6 @@ def _claim_rows(
 
         claimed.append((row, token))
 
-    db.session.flush()
     return claimed
 
 
@@ -308,7 +307,6 @@ def _renew_lease(
     )
 
     row.lease_expires_at = _now() + timedelta(seconds=lease_seconds)
-    db.session.flush()
 
 
 def renew_outbox_lease(
@@ -378,8 +376,6 @@ def complete_outbox_event(
     row.last_error = None
     _clear_lease(row)
 
-    db.session.flush()
-
 
 def complete_notification(
     notification_id: int,
@@ -399,8 +395,6 @@ def complete_notification(
     row.last_error = None
     row.provider_message_id = provider_message_id
     _clear_lease(row)
-
-    db.session.flush()
 
 
 def _retry(
@@ -440,7 +434,6 @@ def _retry(
         if terminal_timestamp_field is not None:
             setattr(row, terminal_timestamp_field, _now())
 
-        db.session.flush()
         return False
 
     row.status = pending_status
@@ -450,7 +443,6 @@ def _retry(
         _now() + timedelta(seconds=_retry_delay(row.attempts)),
     )
 
-    db.session.flush()
     return True
 
 
@@ -583,5 +575,3 @@ def complete_payment_webhook(
         raise LeaseLostError(
             "The webhook lease expired or was claimed by another worker.",
         )
-
-    db.session.flush()
