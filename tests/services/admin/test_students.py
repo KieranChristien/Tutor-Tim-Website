@@ -10,7 +10,7 @@ from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.user import UserRole
 from web.services.auth.tokens import issue_auth_token
-from web.services.student.admin import (
+from web.services.admin.students import (
     StudentNotFoundError,
     StudentStatusUnchangedError,
     set_student_active,

@@ -5,11 +5,10 @@ from wtforms.validators import InputRequired, NumberRange, Optional
 from web.forms.helpers.common import required_render_kw, required_validators
 from web.forms.helpers.types import AutocompletePart
 
+
 # ------------------------------------------------------------------------------------------------------
 # RANGE VALIDATION
 # ------------------------------------------------------------------------------------------------------
-RATING_RANGE_INVALID = "Please choose a rating between 1 and 5."
-
 
 def range_validators(
     min_value: int | None = None,
@@ -56,6 +55,7 @@ def range_render_kw(
     required: bool = False,
     required_message: str | None = None,
     autocomplete: Sequence[AutocompletePart] | Literal["on", "off"] | None = None,
+    input_type: str | None = "range",
 ) -> dict:
     if (
             min_value is not None
@@ -94,5 +94,7 @@ def range_render_kw(
             else " ".join(map(str, autocomplete))
         )
 
-    render_kw["type"] = "range"
+    if input_type is not None:
+        render_kw["type"] = input_type
+
     return render_kw

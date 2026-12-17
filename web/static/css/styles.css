@@ -96,6 +96,29 @@ p {
     max-width: 800px;
 }
 
+.wrap-table {
+    max-width: var(--wrap-table-width, 20rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+}
+
+.wrap-table-10 {
+    --wrap-table-width: 10rem;
+}
+
+.wrap-table-15 {
+    --wrap-table-width: 15rem;
+}
+
+.wrap-table-20 {
+    --wrap-table-width: 20rem;
+}
+
+.wrap-table-30 {
+    --wrap-table-width: 30rem;
+}
+
 .sr-only {
     position: absolute;
     width: 1px;

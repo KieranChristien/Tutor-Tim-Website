@@ -50,11 +50,21 @@
                 Admin dashboard
                 </a>
 
-                <a
-                        href="{{ url_for('admin.students') }}"
-                        class="admin-nav-link{% if request.endpoint in ['admin.students', 'admin.student_detail', 'admin.activate_student', 'admin.deactivate_student'] %} active{% endif %}"
-                        {% if request.endpoint in ['admin.students', 'admin.student_detail', 'admin.activate_student',
-                'admin.deactivate_student'] %}
+                <a href="{{ url_for('admin.students') }}"
+                   class="admin-nav-link{% if request.endpoint in [
+                   'admin.students',
+                   'admin.student_detail',
+                   'admin.activate_student',
+                   'admin.deactivate_student'
+                   ] %}
+                   active
+                   {% endif %}"
+                   {% if request.endpoint in [
+                'admin.students',
+                'admin.student_detail',
+                'admin.activate_student',
+                'admin.deactivate_student'
+                ] %}
                 aria-current="page"
                 {% endif %}
                 >
@@ -62,12 +72,31 @@
                 Students
                 </a>
 
-                <span class="admin-nav-link is-disabled"
-                      aria-disabled="true"
-                      title="Coming in a later milestone">
-                    <span aria-hidden="true">▦</span>
-                    Lessons
-                </span>
+                <a href="{{ url_for('admin.lesson_types') }}"
+                   class="admin-nav-link{% if request.endpoint in [
+                       'admin.lesson_types',
+                       'admin.new_lesson_type',
+                       'admin.create_lesson_type',
+                       'admin.edit_lesson_type',
+                       'admin.update_lesson_type',
+                       'admin.activate_lesson_type',
+                       'admin.deactivate_lesson_type'
+                   ] %} active{% endif %}"
+                   {% if request.endpoint in [
+                'admin.lesson_types',
+                'admin.new_lesson_type',
+                'admin.create_lesson_type',
+                'admin.edit_lesson_type',
+                'admin.update_lesson_type',
+                'admin.activate_lesson_type',
+                'admin.deactivate_lesson_type'
+                ] %}
+                aria-current="page"
+                {% endif %}
+                >
+                <span aria-hidden="true">▤</span>
+                Lesson types
+                </a>
 
                 <span class="admin-nav-link is-disabled"
                       aria-disabled="true"

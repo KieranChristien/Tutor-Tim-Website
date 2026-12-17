@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from flask import (
     Blueprint,
     abort,
+    current_app,
     flash,
     redirect,
     render_template,
@@ -12,17 +13,32 @@ from flask import (
 from flask_limiter.util import get_remote_address
 from flask_login import current_user
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from web import db, limiter
 from web.decorators import sensitive_token_response_headers, user_role_required
-from web.forms.admin import AdminStudentSearchForm, StudentStatusForm
+from web.forms.admin import (
+    AdminStudentSearchForm,
+    StudentStatusForm,
+    LessonTypeForm,
+    LessonTypeStatusForm,
+)
 from web.forms.student import AccountForm
 from web.models import Lesson, Package, StudentPackage
 from web.models.lesson import LessonStatus, LessonType
 from web.models.user import User, UserRole
+from web.services.admin.lesson_types import (
+    LessonTypeNameConflictError,
+    LessonTypeNotFoundError,
+    LessonTypeUnchangedError,
+    create_lesson_type as create_lesson_type_record,
+    list_lesson_types,
+    set_lesson_type_active,
+    update_lesson_type as update_lesson_type_record,
+)
 from web.services.audit import record_user_audit_event
 from web.services.database import commit_session
-from web.services.student.admin import (
+from web.services.admin.students import (
     StudentStatusUnchangedError,
     StudentNotFoundError,
     set_student_active, StudentStatusError,
@@ -451,5 +467,322 @@ def deactivate_student(student_id: int):
 
     return _change_student_status(
         student_id,
+        is_active=False,
+    )
+
+
+# ==================================================
+# LESSON TYPE MANAGEMENT
+# ==================================================
+
+def _render_lesson_type_form(
+    form: LessonTypeForm,
+    *,
+    lesson_type: LessonType | None = None,
+    status_code: int = 200,
+):
+    return render_template(
+        "admin/lesson_types/form.html",
+        form=form,
+        lesson_type=lesson_type,
+    ), status_code
+
+
+@admin.get("/lesson-types")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def lesson_types():
+    """Display all lesson types."""
+
+    return render_template(
+        "admin/lesson_types/index.html",
+        lesson_types=list_lesson_types(),
+        status_form=LessonTypeStatusForm(),
+    )
+
+
+@admin.get("/lesson-types/new")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def new_lesson_type():
+    """Display the lesson type creation form."""
+
+    return _render_lesson_type_form(
+        LessonTypeForm(),
+    )
+
+
+@admin.post("/lesson-types/new")
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def create_lesson_type():
+    """Create a lesson type."""
+
+    form = LessonTypeForm()
+
+    if not form.validate_on_submit():
+        return _render_lesson_type_form(
+            form,
+            status_code=400,
+        )
+
+    try:
+        create_lesson_type_record(
+            name=form.name.data,
+            description=form.description.data,
+            duration_minutes=form.duration_minutes.data,
+            slot_interval_minutes=form.slot_interval_minutes.data,
+            actor=current_user,
+        )
+
+    except LessonTypeNameConflictError:
+        form.name.errors.append(
+            "A lesson type with this name already exists.",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            status_code=409,
+        )
+
+    except IntegrityError:
+        db.session.rollback()
+
+        form.name.errors.append(
+            "A lesson type with this name already exists.",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            status_code=409,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Lesson type creation failed.",
+        )
+
+        flash(
+            "Unable to create the lesson type. Please try again.",
+            "error",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            status_code=500,
+        )
+
+    if not commit_session(
+            success_message="Lesson type created successfully.",
+    ):
+        return _render_lesson_type_form(
+            form,
+            status_code=500,
+        )
+
+    return redirect(
+        url_for("admin.lesson_types"),
+        code=303,
+    )
+
+
+@admin.get("/lesson-types/<int:lesson_type_id>/edit")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def edit_lesson_type(lesson_type_id: int):
+    """Display the lesson type editing form."""
+
+    lesson_type = db.session.get(
+        LessonType,
+        lesson_type_id,
+    )
+
+    if lesson_type is None:
+        abort(404)
+
+    form = LessonTypeForm(
+        obj=lesson_type,
+    )
+
+    return _render_lesson_type_form(
+        form,
+        lesson_type=lesson_type,
+    )
+
+
+@admin.post("/lesson-types/<int:lesson_type_id>/edit")
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def update_lesson_type(lesson_type_id: int):
+    """Update an existing lesson type."""
+
+    lesson_type = db.session.get(
+        LessonType,
+        lesson_type_id,
+    )
+
+    if lesson_type is None:
+        abort(404)
+
+    form = LessonTypeForm()
+
+    if not form.validate_on_submit():
+        return _render_lesson_type_form(
+            form,
+            lesson_type=lesson_type,
+            status_code=400,
+        )
+
+    try:
+        update_lesson_type_record(
+            lesson_type_id,
+            name=form.name.data,
+            description=form.description.data,
+            duration_minutes=form.duration_minutes.data,
+            slot_interval_minutes=form.slot_interval_minutes.data,
+            actor=current_user,
+        )
+
+    except LessonTypeNotFoundError:
+        abort(404)
+
+    except LessonTypeNameConflictError:
+        form.name.errors.append(
+            "A lesson type with this name already exists.",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            lesson_type=lesson_type,
+            status_code=409,
+        )
+
+    except LessonTypeUnchangedError:
+        flash(
+            "No changes were made to the lesson type.",
+            "notice",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    if not commit_session(
+            success_message="Lesson type updated successfully.",
+    ):
+        return _render_lesson_type_form(
+            form,
+            lesson_type=lesson_type,
+            status_code=500,
+        )
+
+    return redirect(
+        url_for("admin.lesson_types"),
+        code=303,
+    )
+
+
+def _change_lesson_type_status(
+    lesson_type_id: int,
+    *,
+    is_active: bool,
+):
+    """Activate or deactivate a lesson type."""
+
+    form = LessonTypeStatusForm()
+
+    if not form.validate_on_submit():
+        abort(400)
+
+    try:
+        set_lesson_type_active(
+            lesson_type_id,
+            is_active=is_active,
+            actor=current_user,
+        )
+
+    except LessonTypeNotFoundError:
+        abort(404)
+
+    except LessonTypeUnchangedError:
+        flash(
+            (
+                "The lesson type is already active."
+                if is_active
+                else "The lesson type is already inactive."
+            ),
+            "notice",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    commit_session(
+        success_message=(
+            "Lesson type activated."
+            if is_active
+            else "Lesson type deactivated."
+        ),
+    )
+
+    return redirect(
+        url_for("admin.lesson_types"),
+        code=303,
+    )
+
+
+@admin.post(
+    "/lesson-types/<int:lesson_type_id>/activate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def activate_lesson_type(lesson_type_id: int):
+    return _change_lesson_type_status(
+        lesson_type_id,
+        is_active=True,
+    )
+
+
+@admin.post(
+    "/lesson-types/<int:lesson_type_id>/deactivate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def deactivate_lesson_type(lesson_type_id: int):
+    return _change_lesson_type_status(
+        lesson_type_id,
         is_active=False,
     )

@@ -1,0 +1,120 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+render_field,
+render_form_errors
+%}
+
+
+{% if lesson_type %}
+
+{% set page_title = "Edit lesson type" %}
+{% set page_description = "Update the lesson format and booking settings." %}
+
+{% else %}
+
+{% set page_title = "New lesson type" %}
+{% set page_description = "Configure a new lesson format for your tutoring operation." %}
+
+{% endif %}
+
+
+{% block title %}{{ page_title }} | Tutor Tim Administration{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Lesson type management",
+page_title,
+page_description
+) %}
+
+<a
+        href="{{ url_for('admin.lesson_types') }}"
+        class="btn btn-ghost"
+>
+    Back to lesson types
+</a>
+
+{% endcall %}
+
+
+<section class="admin-card">
+
+    <form
+            class="admin-form"
+            method="post"
+    >
+
+        {{ form.hidden_tag() }}
+
+        {{ render_form_errors(form) }}
+
+
+        <div>
+
+            <h2>Lesson information</h2>
+
+            <p class="admin-page-description">
+                Provide the name and description of this lesson type.
+            </p>
+
+        </div>
+
+
+        {{ render_field(
+        form.name,
+        "This name will be displayed when managing lessons and packages."
+        ) }}
+
+
+        {{ render_field(
+        form.description,
+        "An optional description explaining the purpose of this lesson type.",
+        "admin-textarea"
+        ) }}
+
+
+        <div>
+
+            <h2>Scheduling settings</h2>
+
+            <p class="admin-page-description">
+                Configure the lesson duration and the spacing between available booking slots.
+            </p>
+
+        </div>
+
+
+        {{ render_field(
+        form.duration_minutes,
+        "The actual length of each lesson, in minutes."
+        ) }}
+
+
+        {{ render_field(
+        form.slot_interval_minutes,
+        "How frequently available lesson start times are spaced. This must be at least as long as the lesson duration."
+        ) }}
+
+
+        <div class="admin-form-actions">
+
+            {{ form.submit(class_="btn") }}
+
+            <a
+                    href="{{ url_for('admin.lesson_types') }}"
+                    class="btn btn-ghost"
+            >
+                Cancel
+            </a>
+
+        </div>
+
+    </form>
+
+</section>
+
+{% endblock %}

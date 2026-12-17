@@ -1,0 +1,185 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+status_badge,
+render_empty_state
+%}
+
+{% block title %}Lesson Types | Tutor Tim Administration{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Configuration",
+"Lesson types",
+"Manage the lesson formats and booking intervals used by your tutoring operation."
+) %}
+
+<a
+        href="{{ url_for('admin.new_lesson_type') }}"
+        class="btn"
+>
+    Add lesson type
+</a>
+
+{% endcall %}
+
+
+<section class="admin-card">
+
+    <div class="admin-table-heading">
+
+        <p class="admin-page-description">
+            {{ lesson_types|length }}
+            lesson type{% if lesson_types|length != 1 %}s{% endif %}
+            configured.
+        </p>
+
+    </div>
+
+
+    {% if lesson_types %}
+
+    <div class="admin-table-wrapper">
+
+        <table class="admin-table">
+
+            <thead>
+
+            <tr>
+                <th>Lesson type</th>
+                <th>Duration</th>
+                <th>Booking interval</th>
+                <th>Status</th>
+                <th>Actions</th>
+            </tr>
+
+            </thead>
+
+
+            <tbody>
+
+            {% for lesson_type in lesson_types %}
+
+            <tr>
+
+                <td>
+
+                    <strong>
+                        {{ lesson_type.name }}
+                    </strong>
+
+                    {% if lesson_type.description %}
+
+                    <p class="admin-help wrap-table">
+                        {{ lesson_type.description }}
+                    </p>
+
+                    {% endif %}
+
+                </td>
+
+
+                <td>
+                    {{ lesson_type.duration_minutes }} minutes
+                </td>
+
+
+                <td>
+                    {{ lesson_type.slot_interval_minutes }} minutes
+                </td>
+
+
+                <td>
+                    {{ status_badge(lesson_type.is_active) }}
+                </td>
+
+
+                <td>
+
+                    <div class="admin-form-actions">
+
+                        <a
+                                href="{{ url_for(
+                                    'admin.edit_lesson_type',
+                                    lesson_type_id=lesson_type.id
+                                ) }}"
+                                class="btn btn-ghost"
+                        >
+                            Edit
+                        </a>
+
+
+                        {% if lesson_type.is_active %}
+
+                        <form
+                                method="post"
+                                action="{{ url_for(
+                                    'admin.deactivate_lesson_type',
+                                    lesson_type_id=lesson_type.id
+                                ) }}"
+                        >
+
+                            {{ status_form.hidden_tag() }}
+
+                            <button
+                                    type="submit"
+                                    class="btn btn-danger"
+                                    title="Existing lessons and packages will be preserved."
+                            >
+                                Deactivate
+                            </button>
+
+                        </form>
+
+                        {% else %}
+
+                        <form
+                                method="post"
+                                action="{{ url_for(
+                                    'admin.activate_lesson_type',
+                                    lesson_type_id=lesson_type.id
+                                ) }}"
+                        >
+
+                            {{ status_form.hidden_tag() }}
+
+                            <button
+                                    type="submit"
+                                    class="btn"
+                            >
+                                Activate
+                            </button>
+
+                        </form>
+
+                        {% endif %}
+
+                    </div>
+
+                </td>
+
+            </tr>
+
+            {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    {% else %}
+
+    {{ render_empty_state(
+    "No lesson types yet",
+    "Create your first lesson type to configure the formats available for tutoring."
+    ) }}
+
+    {% endif %}
+
+</section>
+
+{% endblock %}
