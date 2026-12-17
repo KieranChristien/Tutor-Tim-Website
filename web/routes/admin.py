@@ -37,7 +37,7 @@ from web.services.admin.lesson_types import (
     update_lesson_type as update_lesson_type_record,
 )
 from web.services.audit import record_user_audit_event
-from web.services.database import commit_session
+from web.services.database import commit_session, get_constraint_name
 from web.services.admin.students import (
     StudentStatusUnchangedError,
     StudentNotFoundError,
@@ -475,6 +475,14 @@ def deactivate_student(student_id: int):
 # LESSON TYPE MANAGEMENT
 # ==================================================
 
+def _is_lesson_type_name_conflict(
+    error: IntegrityError,
+) -> bool:
+    """Check whether an integrity error concerns the unique name."""
+
+    return get_constraint_name(error) == "lesson_types_name_key"
+
+
 def _render_lesson_type_form(
     form: LessonTypeForm,
     *,
@@ -552,16 +560,33 @@ def create_lesson_type():
             status_code=409,
         )
 
-    except IntegrityError:
+    except IntegrityError as error:
+        is_name_conflict = _is_lesson_type_name_conflict(error)
+
         db.session.rollback()
 
-        form.name.errors.append(
-            "A lesson type with this name already exists.",
+        if is_name_conflict:
+            form.name.errors.append(
+                "A lesson type with this name already exists.",
+            )
+
+            return _render_lesson_type_form(
+                form,
+                status_code=409,
+            )
+
+        current_app.logger.exception(
+            "Lesson type creation failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to create the lesson type. Please try again.",
+            "error",
         )
 
         return _render_lesson_type_form(
             form,
-            status_code=409,
+            status_code=500,
         )
 
     except SQLAlchemyError:
@@ -682,6 +707,54 @@ def update_lesson_type(lesson_type_id: int):
         return redirect(
             url_for("admin.lesson_types"),
             code=303,
+        )
+    except IntegrityError as error:
+        is_name_conflict = _is_lesson_type_name_conflict(error)
+
+        db.session.rollback()
+
+        if is_name_conflict:
+            form.name.errors.append(
+                "A lesson type with this name already exists.",
+            )
+
+            return _render_lesson_type_form(
+                form,
+                lesson_type=lesson_type,
+                status_code=409,
+            )
+
+        current_app.logger.exception(
+            "Lesson type update failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to update the lesson type. Please try again.",
+            "error",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            lesson_type=lesson_type,
+            status_code=500,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Lesson type update failed.",
+        )
+
+        flash(
+            "Unable to update the lesson type. Please try again.",
+            "error",
+        )
+
+        return _render_lesson_type_form(
+            form,
+            lesson_type=lesson_type,
+            status_code=500,
         )
 
     if not commit_session(

@@ -123,7 +123,9 @@ def _get_lesson_type(
     )
 
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(
+            populate_existing=True
+        )
 
     lesson_type = db.session.scalar(query)
 
@@ -294,6 +296,8 @@ def update_lesson_type(
         old_values=old_values,
         new_values=new_values,
     )
+
+    db.session.flush()
 
     return lesson_type
 
