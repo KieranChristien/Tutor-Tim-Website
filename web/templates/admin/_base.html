@@ -72,6 +72,27 @@
                 Students
                 </a>
 
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true"
+                      title="Coming in a later milestone">
+                    <span aria-hidden="true">▦</span>
+                    Lessons
+                </span>
+
+                <span class="admin-nav-link is-disabled"
+                      aria-disabled="true"
+                      title="Coming in a later milestone">
+                    <span aria-hidden="true">◷</span>
+                    Availability
+                </span>
+
+            </section>
+
+
+            <section class="admin-nav-section">
+
+                <h3>Configuration</h3>
+
                 <a href="{{ url_for('admin.lesson_types') }}"
                    class="admin-nav-link{% if request.endpoint in [
                        'admin.lesson_types',
@@ -97,26 +118,6 @@
                 <span aria-hidden="true">▤</span>
                 Lesson types
                 </a>
-
-                <span class="admin-nav-link is-disabled"
-                      aria-disabled="true"
-                      title="Coming in a later milestone">
-                    <span aria-hidden="true">◷</span>
-                    Availability
-                </span>
-
-            </section>
-
-
-            <section class="admin-nav-section">
-
-                <h3>Configuration</h3>
-
-                <span class="admin-nav-link is-disabled"
-                      aria-disabled="true">
-                    <span aria-hidden="true">▤</span>
-                    Lesson types
-                </span>
 
                 <span class="admin-nav-link is-disabled"
                       aria-disabled="true">
