@@ -90,8 +90,10 @@ class LessonTypeForm(FlaskForm):
         "Description",
         validators=string_validators(),
         render_kw={
+            **string_render_kw(
+                placeholder="Describe what this lesson type is intended for.",
+            ),
             "rows": 4,
-            "placeholder": "Describe what this lesson type is intended for.",
         },
         filters=[strip_string],
     )
