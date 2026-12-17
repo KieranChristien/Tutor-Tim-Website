@@ -97,7 +97,7 @@ class RegisterForm(FlaskForm):
         validate_choice=True,
     )
 
-    submit = SubmitField("Submit")
+    submit = SubmitField("Register")
 
     def validate(
         self,
@@ -180,7 +180,7 @@ class LoginForm(FlaskForm):
         ),
     )
 
-    submit = SubmitField("Submit")
+    submit = SubmitField("Login")
 
     def validate(
         self,
@@ -225,7 +225,7 @@ class ReauthenticationForm(FlaskForm):
         ),
     )
 
-    submit = SubmitField("Submit")
+    submit = SubmitField("Reauthenticate")
 
 
 class VerifyTokenForm(FlaskForm):
