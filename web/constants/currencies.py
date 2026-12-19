@@ -1,0 +1,11 @@
+
+"""Currency configuration for Tutor Tim."""
+
+from typing import Final
+
+
+# The currency in which all prices are stored and charged.
+BASE_CURRENCY: Final[str] = "EUR"
+
+# The currency displayed when no visitor preference is available.
+DEFAULT_DISPLAY_CURRENCY: Final[str] = BASE_CURRENCY

@@ -1,0 +1,673 @@
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select
+
+from tests.support.users import make_verified_user
+
+from web import db
+from web.models.audit_log import AuditLog
+from web.models.package import StudentPackageStatus, Package
+from web.models.user import User, UserRole
+from web.services.admin.packages import (
+    PackageLessonTypeUnavailableError,
+    PackageNameConflictError,
+    PackageNotFoundError,
+    PackageUnchangedError,
+    PackageUnavailableError,
+    create_package,
+    list_packages,
+    set_package_active,
+    update_package,
+)
+
+
+def _make_admin(user_factory):
+    return make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+
+def _get_package_audit(action, package):
+    return db.session.scalar(
+        select(AuditLog).where(
+            AuditLog.action == action,
+            AuditLog.entity_type == "package",
+            AuditLog.entity_id == str(package.id),
+        ),
+    )
+
+
+# ==================================================
+# LISTING
+# ==================================================
+
+def test_list_packages_returns_alphabetically(package_factory):
+    package_factory(name="Writing")
+    package_factory(name="Conversation")
+    package_factory(name="Grammar", is_active=False)
+
+    packages = list_packages()
+
+    assert [package.name for package in packages] == [
+        "Conversation",
+        "Grammar",
+        "Writing",
+    ]
+
+
+# ==================================================
+# CREATION
+# ==================================================
+
+def test_create_package_normalises_values_and_records_audit(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory(name="English")
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="  English Starter  ",
+        description="  Five introductory lessons.  ",
+        lesson_count=5,
+        price=Decimal("250.00"),
+        actor=admin,
+    )
+
+    assert package.id is not None
+    assert package.lesson_type_id == lesson_type.id
+    assert package.name == "English Starter"
+    assert package.description == "Five introductory lessons."
+    assert package.lesson_count == 5
+    assert package.price == Decimal("250.00")
+    assert package.currency == "EUR"
+    assert package.is_active is True
+
+    audit = _get_package_audit("package.created", package)
+
+    assert audit is not None
+    assert audit.actor_user_id == admin.id
+    assert audit.new_values == {
+        "lesson_type_id": lesson_type.id,
+        "name": "English Starter",
+        "description": "Five introductory lessons.",
+        "lesson_count": 5,
+        "price": "250.00",
+        "currency": "EUR",
+        "is_active": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("  Speaking practice.  ", "Speaking practice."),
+    ],
+)
+def test_create_package_normalises_optional_description(
+    user_factory,
+    lesson_type_factory,
+    description,
+    expected,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="Conversation",
+        description=description,
+        lesson_count=1,
+        price=Decimal("100.00"),
+        actor=admin,
+    )
+
+    assert package.description == expected
+
+
+def test_create_package_rejects_duplicate_name(
+    user_factory,
+    lesson_type_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+    package_factory(name="Conversation")
+
+    with pytest.raises(PackageNameConflictError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+def test_create_package_rejects_inactive_lesson_type(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory(is_active=False)
+
+    with pytest.raises(PackageLessonTypeUnavailableError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+def test_create_package_rejects_missing_lesson_type(user_factory):
+    admin = _make_admin(user_factory)
+
+    with pytest.raises(PackageLessonTypeUnavailableError):
+        create_package(
+            lesson_type_id=999999,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["", "   ", None, 123, "x" * 101],
+)
+def test_create_package_rejects_invalid_name(
+    user_factory,
+    lesson_type_factory,
+    name,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name=name,
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "lesson_count",
+    [0, -1, True, 1.5, "5"],
+)
+def test_create_package_rejects_invalid_lesson_count(
+    user_factory,
+    lesson_type_factory,
+    lesson_count,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=lesson_count,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        Decimal("-0.01"),
+        Decimal("100000000"),
+        Decimal("1.001"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+    ],
+)
+def test_create_package_rejects_invalid_price(
+    user_factory,
+    lesson_type_factory,
+    price,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=price,
+            actor=admin,
+        )
+
+
+def test_create_package_rejects_non_decimal_price(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=100,
+            actor=admin,
+        )
+
+
+def test_create_package_rejects_non_admin(user_factory, lesson_type_factory):
+    student = user_factory()
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(PermissionError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=student,
+        )
+
+
+def test_create_package_rejects_missing_actor(lesson_type_factory):
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(PermissionError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=None,
+        )
+
+
+def test_create_package_requires_persisted_admin(lesson_type_factory):
+    admin = User(role=UserRole.ADMIN)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError, match="persisted administrator"):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            actor=admin,
+        )
+
+
+# ==================================================
+# UPDATING
+# ==================================================
+
+def test_update_package_updates_values_and_records_audit(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(name="Starter", lesson_count=5)
+
+    updated = update_package(
+        package.id,
+        lesson_type_id=package.lesson_type_id,
+        name="  Advanced  ",
+        description="  Advanced lessons.  ",
+        lesson_count=10,
+        price=Decimal("750.00"),
+        actor=admin,
+    )
+
+    assert updated.name == "Advanced"
+    assert updated.description == "Advanced lessons."
+    assert updated.lesson_count == 10
+    assert updated.price == Decimal("750.00")
+
+    audit = _get_package_audit("package.updated", package)
+
+    assert audit is not None
+    assert audit.actor_user_id == admin.id
+    assert audit.old_values["name"] == "Starter"
+    assert audit.old_values["lesson_count"] == 5
+    assert audit.old_values["price"] == "500.00"
+    assert audit.new_values["name"] == "Advanced"
+    assert audit.new_values["lesson_count"] == 10
+    assert audit.new_values["price"] == "750.00"
+
+
+def test_update_package_allows_changing_lesson_type_after_acquisition(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+    student_package_factory,
+):
+    admin = _make_admin(user_factory)
+    old_lesson_type = lesson_type_factory(name="English")
+    new_lesson_type = lesson_type_factory(name="Mathematics")
+
+    package = package_factory(
+        lesson_type=old_lesson_type,
+        lesson_count=5,
+        price=Decimal("500.00"),
+    )
+
+    acquired = student_package_factory(
+        package=package,
+        credits_granted=5,
+        credits_remaining=3,
+        price_paid=Decimal("500.00"),
+        currency="EUR",
+        status=StudentPackageStatus.ACTIVE,
+    )
+
+    update_package(
+        package.id,
+        lesson_type_id=new_lesson_type.id,
+        name="Mathematics Starter",
+        description=None,
+        lesson_count=10,
+        price=Decimal("750.00"),
+        actor=admin,
+    )
+
+    db.session.refresh(acquired)
+    db.session.refresh(package)
+
+    # The catalogue package now has the new configuration.
+    assert package.lesson_type_id == new_lesson_type.id
+    assert package.lesson_count == 10
+    assert package.price == Decimal("750.00")
+
+    # The student's original acquisition remains unchanged.
+    assert acquired.package_id == package.id
+    assert acquired.lesson_type_id == old_lesson_type.id
+    assert acquired.credits_granted == 5
+    assert acquired.credits_remaining == 3
+    assert acquired.price_paid == Decimal("500.00")
+    assert acquired.currency == "EUR"
+
+
+def test_update_package_allows_retaining_inactive_current_lesson_type(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+
+    package.lesson_type.is_active = False
+    db.session.flush()
+
+    updated = update_package(
+        package.id,
+        lesson_type_id=package.lesson_type_id,
+        name="Updated package",
+        description=None,
+        lesson_count=5,
+        price=Decimal("500.00"),
+        actor=admin,
+    )
+
+    assert updated.lesson_type_id == package.lesson_type_id
+    assert updated.name == "Updated package"
+
+
+def test_update_package_rejects_assigning_different_inactive_lesson_type(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+    inactive_type = lesson_type_factory(is_active=False)
+
+    with pytest.raises(PackageLessonTypeUnavailableError):
+        update_package(
+            package.id,
+            lesson_type_id=inactive_type.id,
+            name="Updated package",
+            description=None,
+            lesson_count=5,
+            price=Decimal("500.00"),
+            actor=admin,
+        )
+
+
+def test_update_package_rejects_duplicate_name(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(name="Starter")
+    package_factory(name="Advanced")
+
+    with pytest.raises(PackageNameConflictError):
+        update_package(
+            package.id,
+            lesson_type_id=package.lesson_type_id,
+            name="Advanced",
+            description=None,
+            lesson_count=5,
+            price=Decimal("500.00"),
+            actor=admin,
+        )
+
+
+def test_update_package_rejects_unchanged_values(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+
+    with pytest.raises(PackageUnchangedError):
+        update_package(
+            package.id,
+            lesson_type_id=package.lesson_type_id,
+            name=package.name,
+            description=package.description,
+            lesson_count=package.lesson_count,
+            price=package.price,
+            actor=admin,
+        )
+
+
+def test_update_package_rejects_inactive_package(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(is_active=False)
+
+    with pytest.raises(PackageUnavailableError):
+        update_package(
+            package.id,
+            lesson_type_id=package.lesson_type_id,
+            name="Updated package",
+            description=None,
+            lesson_count=5,
+            price=Decimal("500.00"),
+            actor=admin,
+        )
+
+
+def test_update_package_rejects_missing_package(user_factory):
+    admin = _make_admin(user_factory)
+
+    with pytest.raises(PackageNotFoundError):
+        update_package(
+            999999,
+            lesson_type_id=1,
+            name="Updated package",
+            description=None,
+            lesson_count=5,
+            price=Decimal("500.00"),
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "package_id",
+    [0, -1, True, 1.5, "1", None],
+)
+def test_update_package_rejects_invalid_package_id(
+    user_factory,
+    package_id,
+):
+    admin = _make_admin(user_factory)
+
+    with pytest.raises(ValueError):
+        update_package(
+            package_id,
+            lesson_type_id=1,
+            name="Updated package",
+            description=None,
+            lesson_count=5,
+            price=Decimal("500.00"),
+            actor=admin,
+        )
+
+
+# ==================================================
+# ACTIVATION AND DEACTIVATION
+# ==================================================
+
+@pytest.mark.parametrize(
+    ("old_status", "new_status", "action"),
+    [
+        (True, False, "package.deactivated"),
+        (False, True, "package.activated"),
+    ],
+)
+def test_set_package_active_updates_status_and_records_audit(
+    user_factory,
+    package_factory,
+    old_status,
+    new_status,
+    action,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(is_active=old_status)
+
+    updated = set_package_active(
+        package.id,
+        is_active=new_status,
+        actor=admin,
+    )
+
+    assert updated.is_active is new_status
+
+    audit = _get_package_audit(action, package)
+
+    assert audit is not None
+    assert audit.actor_user_id == admin.id
+    assert audit.old_values == {"is_active": old_status}
+    assert audit.new_values == {"is_active": new_status}
+
+
+def test_set_package_active_rejects_activation_for_inactive_lesson_type(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(is_active=False)
+
+    package.lesson_type.is_active = False
+    db.session.flush()
+
+    with pytest.raises(PackageLessonTypeUnavailableError):
+        set_package_active(
+            package.id,
+            is_active=True,
+            actor=admin,
+        )
+
+
+def test_set_package_active_rejects_unchanged_status(
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(is_active=True)
+
+    with pytest.raises(PackageUnchangedError):
+        set_package_active(
+            package.id,
+            is_active=True,
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "is_active",
+    [1, 0, "true", None],
+)
+def test_set_package_active_rejects_non_boolean_status(
+    user_factory,
+    package_factory,
+    is_active,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+
+    with pytest.raises(ValueError):
+        set_package_active(
+            package.id,
+            is_active=is_active,
+            actor=admin,
+        )
+
+
+# ==================================================
+# TRANSACTION OWNERSHIP
+# ==================================================
+
+def test_create_package_does_not_commit_caller_transaction(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="Transactional package",
+        description=None,
+        lesson_count=5,
+        price=Decimal("500.00"),
+        actor=admin,
+    )
+    package_id = package.id
+
+    db.session.rollback()
+
+    assert db.session.get(Package, package_id) is None
+    assert db.session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "package.created",
+            AuditLog.entity_id == str(package_id),
+        ),
+    ) is None

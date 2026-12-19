@@ -167,3 +167,119 @@ def test_grant_key_is_deterministic_and_namespaced():
     assert first.startswith("free-package-grant:")
     assert len(first) == 83
     assert first != _free_package_grant_idempotency_key("claim-def")
+
+
+def test_free_package_claim_rejects_inactive_lesson_type(
+    user_factory,
+    lesson_type_factory,
+    package_factory,
+):
+    from web.services.package.free import (
+        FreePackageUnavailableError,
+        claim_free_package,
+    )
+
+    student = user_factory()
+
+    lesson_type = lesson_type_factory(
+        is_active=False,
+    )
+
+    package = package_factory(
+        lesson_type=lesson_type,
+        is_active=True,
+        price=Decimal("0.00"),
+    )
+
+    with pytest.raises(FreePackageUnavailableError):
+        claim_free_package(
+            student_id=student.id,
+            package_id=package.id,
+            idempotency_key="inactive-free-package",
+        )
+
+    assert db.session.scalar(
+        select(func.count()).select_from(StudentPackage),
+    ) == 0
+
+
+def test_free_claim_rejects_inactive_lesson_type(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+):
+    student = user_factory()
+    inactive_type = lesson_type_factory(is_active=False)
+    package = package_factory(
+        lesson_type=inactive_type,
+        price=Decimal("0.00"),
+    )
+
+    with pytest.raises(FreePackageError, match="lesson type"):
+        claim_free_package(
+            student_id=student.id,
+            package_id=package.id,
+            idempotency_key="inactive-lesson-type",
+        )
+
+
+def test_free_claim_rejects_missing_package(user_factory):
+    student = user_factory()
+
+    with pytest.raises(FreePackageError, match="does not exist"):
+        claim_free_package(
+            student_id=student.id,
+            package_id=999999,
+            idempotency_key="missing-package",
+        )
+
+
+def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+):
+    first_student = user_factory()
+    second_student = user_factory()
+
+    original_type = lesson_type_factory(name="English")
+    replacement_type = lesson_type_factory(name="Mathematics")
+
+    package = package_factory(
+        lesson_type=original_type,
+        lesson_count=4,
+        price=Decimal("0.00"),
+        currency="EUR",
+    )
+
+    original_claim = claim_free_package(
+        student_id=first_student.id,
+        package_id=package.id,
+        idempotency_key="original-free-claim",
+    )
+
+    # Simulate an administrator changing the catalogue package.
+    package.lesson_type_id = replacement_type.id
+    package.lesson_count = 8
+    package.currency = "USD"
+    db.session.flush()
+
+    new_claim = claim_free_package(
+        student_id=second_student.id,
+        package_id=package.id,
+        idempotency_key="new-free-claim",
+    )
+
+    db.session.refresh(original_claim)
+
+    # The original acquisition retains its original snapshot.
+    assert original_claim.lesson_type_id == original_type.id
+    assert original_claim.credits_granted == 4
+    assert original_claim.price_paid == Decimal("0.00")
+    assert original_claim.currency == "EUR"
+
+    # A subsequent acquisition uses the current package configuration.
+    assert new_claim.lesson_type_id == replacement_type.id
+    assert new_claim.credits_granted == 8
+    assert new_claim.price_paid == Decimal("0.00")
+    assert new_claim.currency == "USD"

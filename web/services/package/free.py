@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from web import db
+from web.models import LessonType
 from web.models.package import (
     CreditTransactionSource,
     CreditTransactionType,
@@ -23,8 +24,16 @@ class FreePackageError(Exception):
     """Base exception for free package claims."""
 
 
+class FreePackageUnavailableError(FreePackageError):
+    """Raised when the selected free package cannot be claimed."""
+
+
 class FreePackageConflictError(FreePackageError):
     """Raised when an idempotency key conflicts with an earlier claim."""
+
+
+class FreePackageConcurrencyError(FreePackageError):
+    """Raised when the package changed while a claim operation was running."""
 
 
 def _free_package_grant_idempotency_key(
@@ -125,6 +134,30 @@ def claim_free_package(
 
         return existing
 
+    # Get lesson type id without locking package
+    lesson_type_id = db.session.scalar(
+        select(Package.lesson_type_id).where(
+            Package.id == package_id,
+        ),
+    )
+
+    if lesson_type_id is None:
+        raise FreePackageUnavailableError(
+            "The selected package does not exist.",
+        )
+
+    # Lock the associated lesson type while checking its availability.
+    lesson_type = db.session.scalar(
+        select(LessonType)
+        .where(
+            LessonType.id == lesson_type_id,
+        )
+        .with_for_update(read=True)
+        .execution_options(
+            populate_existing=True,
+        ),
+    )
+
     package = db.session.scalar(
         select(Package)
         .where(Package.id == package_id)
@@ -132,18 +165,36 @@ def claim_free_package(
         .execution_options(populate_existing=True),
     )
 
-    if package is None or not package.is_active:
-        raise FreePackageError(
-            "The selected package does not exist or is not available.",
+    if package is None:
+        raise FreePackageUnavailableError(
+            "The selected package does not exist",
+        )
+
+    # Another transaction might have changed the package's lesson type after our
+    # preliminary lookup.
+    if package.lesson_type_id != lesson_type_id:
+        raise FreePackageConcurrencyError(
+            "The package's lesson type changed during this operation. Please try "
+            "again.",
+        )
+
+    if not package.is_active:
+        raise FreePackageUnavailableError(
+            "The selected package is not available.",
+        )
+
+    if lesson_type is None or not lesson_type.is_active:
+        raise FreePackageUnavailableError(
+            "The selected package's lesson type is not available.",
         )
 
     if package.price != Decimal("0.00"):
-        raise FreePackageError(
+        raise FreePackageUnavailableError(
             "Only a zero-priced package can be claimed as a free package.",
         )
 
     if package.lesson_count <= 0:
-        raise FreePackageError(
+        raise FreePackageUnavailableError(
             "The free package must grant at least one credit.",
         )
 

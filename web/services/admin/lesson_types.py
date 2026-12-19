@@ -3,7 +3,8 @@ from sqlalchemy import select
 from web import db
 
 from web.models.lesson import LessonType
-from web.models.user import User, UserRole
+from web.models.user import User
+from web.services.admin.common import _validate_admin
 
 from web.services.audit import record_user_audit_event
 
@@ -24,22 +25,8 @@ class LessonTypeNameConflictError(LessonTypeError):
     """Another lesson type already uses the requested name."""
 
 
-def _validate_admin(actor: User) -> None:
-    """Ensure the operation is performed by an administrator."""
-
-    if actor is None or actor.role != UserRole.ADMIN:
-        raise PermissionError(
-            "Only administrators can manage lesson types.",
-        )
-
-    if (
-            not isinstance(actor.id, int)
-            or isinstance(actor.id, bool)
-            or actor.id <= 0
-    ):
-        raise ValueError(
-            "A persisted administrator account is required.",
-        )
+class LessonTypeUnavailableError(LessonTypeError):
+    """The requested lesson type is inactive."""
 
 
 def _validate_name(name: str) -> str:
@@ -74,6 +61,11 @@ def _validate_description(description: str | None) -> str | None:
 
     description = description.strip()
 
+    if len(description) > 2000:
+        raise ValueError(
+            "The lesson type description must be 2000 characters or fewer.",
+        )
+
     return description or None
 
 
@@ -102,12 +94,8 @@ def _validate_durations(
         )
 
 
-def _get_lesson_type(
-    lesson_type_id: int,
-    *,
-    lock: bool = False,
-) -> LessonType:
-    """Retrieve a lesson type, optionally locking its database row."""
+def _validate_lesson_type_id(lesson_type_id: int) -> None:
+    """Validate lesson type id."""
 
     if (
             not isinstance(lesson_type_id, int)
@@ -118,13 +106,25 @@ def _get_lesson_type(
             "lesson_type_id must be a positive integer.",
         )
 
+
+
+
+def _get_lesson_type(
+    lesson_type_id: int,
+    *,
+    lock: bool = False,
+) -> LessonType:
+    """Retrieve a lesson type, optionally locking its database row."""
+
+    _validate_lesson_type_id(lesson_type_id)
+
     query = select(LessonType).where(
         LessonType.id == lesson_type_id,
     )
 
     if lock:
         query = query.with_for_update().execution_options(
-            populate_existing=True
+            populate_existing=True,
         )
 
     lesson_type = db.session.scalar(query)
@@ -246,6 +246,8 @@ def update_lesson_type(
 
     _validate_admin(actor)
 
+    _validate_lesson_type_id(lesson_type_id)
+
     name = _validate_name(name)
     description = _validate_description(description)
 
@@ -263,6 +265,11 @@ def update_lesson_type(
         name,
         exclude_id=lesson_type.id,
     )
+
+    if not lesson_type.is_active:
+        raise LessonTypeUnavailableError(
+            "The requested lesson type is not available.",
+        )
 
     old_values = {
         "name": lesson_type.name,
@@ -317,6 +324,8 @@ def set_lesson_type_active(
     """
 
     _validate_admin(actor)
+
+    _validate_lesson_type_id(lesson_type_id)
 
     if not isinstance(is_active, bool):
         raise ValueError("is_active must be a boolean.")

@@ -1,17 +1,23 @@
+from decimal import Decimal
+
 from flask_wtf import FlaskForm
+from sqlalchemy import select, func
 
 from wtforms import (
     IntegerField,
     SelectField,
     StringField,
     SubmitField,
-    TextAreaField,
+    TextAreaField, DecimalField,
 )
-from wtforms.validators import ValidationError
+from wtforms.validators import ValidationError, InputRequired
 
+from web import db
+from web.constants.currencies import BASE_CURRENCY
 from web.forms.helpers.common import strip_string
 from web.forms.helpers.numbers import range_validators, range_render_kw
 from web.forms.helpers.strings import string_validators, string_render_kw
+from web.models import LessonType, Package
 
 
 class AdminStudentSearchForm(FlaskForm):
@@ -88,9 +94,12 @@ class LessonTypeForm(FlaskForm):
 
     description = TextAreaField(
         "Description",
-        validators=string_validators(),
+        validators=string_validators(
+            max_len=2000,
+        ),
         render_kw={
             **string_render_kw(
+                max_len=2000,
                 placeholder="Describe what this lesson type is intended for.",
             ),
             "rows": 4,
@@ -151,5 +160,133 @@ class LessonTypeForm(FlaskForm):
 
 class LessonTypeStatusForm(FlaskForm):
     """CSRF-protected form for lesson type status changes."""
+
+    submit = SubmitField("Confirm")
+
+
+class PackageForm(FlaskForm):
+    """Create or update a package."""
+
+    lesson_type_id = SelectField(
+        "Lesson type",
+        coerce=int,
+        choices=[],
+        validators=[
+            InputRequired(
+                "Please select a lesson type.",
+            ),
+        ],
+    )
+
+    name = StringField(
+        "Package name",
+        validators=string_validators(
+            max_len=100,
+            required=True,
+            required_message="Please enter a package name.",
+        ),
+        render_kw=string_render_kw(
+            max_len=100,
+            required=True,
+            required_message="Please enter a package name.",
+            placeholder="e.g. 30 Minute Assessment",
+        ),
+        filters=[strip_string],
+    )
+
+    description = TextAreaField(
+        "Description",
+        validators=string_validators(
+            max_len=2000,
+        ),
+        render_kw={
+            **string_render_kw(
+                max_len=2000,
+                placeholder="Describe what this package is intended for.",
+            ),
+            "rows": 4,
+        },
+        filters=[strip_string],
+    )
+
+    lesson_count = IntegerField(
+        "Lesson count",
+        default=1,
+        validators=range_validators(
+            min_value=1,
+            required=True,
+            required_message="Please enter the lesson count.",
+        ),
+        render_kw=range_render_kw(
+            min_value=1,
+            step=1,
+            required=True,
+            required_message="Please enter the lesson count.",
+            input_type="number",
+        ),
+    )
+
+    price = DecimalField(
+        f"Package Price ({BASE_CURRENCY})",
+        default=Decimal("0.00"),
+        validators=range_validators(
+            min_value=Decimal("0.00"),
+            max_value=Decimal("99999999.99"),
+            required=True,
+            required_message="Please enter the package price.",
+        ),
+        render_kw=range_render_kw(
+            min_value=Decimal("0.00"),
+            max_value=Decimal("99999999.99"),
+            step=Decimal("0.01"),
+            required=True,
+            required_message="Please enter the package price.",
+            input_type="number",
+        ),
+    )
+
+    submit = SubmitField("Save package")
+
+    def __init__(self, *args, current_package: Package | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        active_lesson_types = db.session.scalars(
+            select(LessonType)
+            .where(
+                LessonType.is_active.is_(True),
+            )
+            .order_by(
+                func.lower(LessonType.name),
+                LessonType.id,
+            ),
+        ).all()
+
+        choices = [
+            (lesson_type.id, lesson_type.name)
+            for lesson_type in active_lesson_types
+        ]
+
+        # Retain the current association when editing a package
+        # whose lesson type has since been deactivated.
+        if current_package is not None:
+            current_lesson_type = db.session.get(
+                LessonType,
+                current_package.lesson_type_id,
+            )
+
+            if (
+                    current_lesson_type is not None
+                    and not current_lesson_type.is_active
+            ):
+                choices.append((
+                    current_lesson_type.id,
+                    f"{current_lesson_type.name} (Inactive)",
+                ))
+
+        self.lesson_type_id.choices = choices
+
+
+class PackageStatusForm(FlaskForm):
+    """CSRF-protected form for package status changes."""
 
     submit = SubmitField("Confirm")

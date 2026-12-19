@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from web import db
+from web.models import LessonType
 from web.models.package import (
     Package,
     StudentPackage,
@@ -31,6 +32,10 @@ class PackageUnavailableError(PackagePurchaseError):
 
 class PackagePurchaseConflictError(PackagePurchaseError):
     """Raised when an idempotency key conflicts with an existing purchase."""
+
+
+class PackageConcurrencyError(PackagePurchaseError):
+    """Raised when the package changed while a purchase operation was running."""
 
 
 def create_package_purchase(
@@ -73,11 +78,12 @@ def create_package_purchase(
     ):
         raise ValueError("package_id must be a positive integer.")
 
-    if (
-            not isinstance(idempotency_key, str)
-            or not idempotency_key.strip()
-            or len(idempotency_key) > 120
-    ):
+    if not isinstance(idempotency_key, str):
+        raise ValueError("A valid idempotency key is required.")
+
+    idempotency_key = idempotency_key.strip()
+
+    if not idempotency_key or len(idempotency_key) > 120:
         raise ValueError(
             "A non-empty idempotency key of at most 120 characters is required.",
         )
@@ -142,8 +148,32 @@ def create_package_purchase(
 
         return existing_package, existing_payment
 
-    # Lock the package so that a package being deactivated cannot be
-    # purchased concurrently with this operation.
+    # Get lesson type id without locking package
+    lesson_type_id = db.session.scalar(
+        select(Package.lesson_type_id).where(
+            Package.id == package_id,
+        ),
+    )
+
+    if lesson_type_id is None:
+        raise PackageUnavailableError(
+            "The selected package does not exist.",
+        )
+
+    # Lock the associated lesson type while checking its availability.
+    lesson_type = db.session.scalar(
+        select(LessonType)
+        .where(
+            LessonType.id == lesson_type_id,
+        )
+        .with_for_update(read=True)
+        .execution_options(
+            populate_existing=True,
+        ),
+    )
+
+    # Lock the package so that a package being deactivated cannot be purchased
+    # concurrently with this operation.
     package = db.session.scalar(
         select(Package)
         .where(Package.id == package_id)
@@ -151,9 +181,27 @@ def create_package_purchase(
         .execution_options(populate_existing=True),
     )
 
-    if package is None or not package.is_active:
+    if package is None:
         raise PackageUnavailableError(
-            "The selected package does not exist or is not available.",
+            "The selected package does not exist.",
+        )
+
+    # Another transaction might have changed the package's lesson type after our
+    # preliminary lookup.
+    if package.lesson_type_id != lesson_type_id:
+        raise PackageConcurrencyError(
+            "The package's lesson type changed during this operation. Please try "
+            "again.",
+        )
+
+    if not package.is_active:
+        raise PackageUnavailableError(
+            "The selected package is not available.",
+        )
+
+    if lesson_type is None or not lesson_type.is_active:
+        raise PackageUnavailableError(
+            "The selected package's lesson type is not available.",
         )
 
     if package.lesson_count <= 0:

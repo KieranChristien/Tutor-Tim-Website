@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from tests.support.authentication import login_as
 from tests.support.users import make_verified_user
@@ -36,6 +39,29 @@ def _make_admin(user_factory):
     return make_verified_user(
         user_factory,
         role=UserRole.ADMIN,
+    )
+
+
+def _make_integrity_error(
+    constraint_name: str,
+) -> IntegrityError:
+    """
+    Create an IntegrityError containing PostgreSQL-style
+    constraint information.
+    """
+
+    original_error = Exception(
+        "Simulated database integrity violation.",
+    )
+
+    original_error.diag = SimpleNamespace(
+        constraint_name=constraint_name,
+    )
+
+    return IntegrityError(
+        statement="INSERT INTO lesson_types (...) VALUES (...)",
+        params={},
+        orig=original_error,
     )
 
 
@@ -431,6 +457,123 @@ def test_create_lesson_type_rejects_duplicate_name(
     ) is None
 
 
+def test_create_lesson_type_handles_database_name_conflict(
+    client,
+    user_factory,
+    monkeypatch,
+):
+    admin = _make_admin(user_factory)
+    login_as(client, admin)
+
+    def fail_create(**kwargs):
+        # Simulate a database write that succeeds initially.
+        db.session.add(
+            LessonType(
+                name=kwargs["name"],
+                duration_minutes=kwargs["duration_minutes"],
+                slot_interval_minutes=kwargs["slot_interval_minutes"],
+            ),
+        )
+        db.session.flush()
+
+        # Simulate a unique-name constraint violation.
+        raise _make_integrity_error(
+            "lesson_types_name_key",
+        )
+
+    monkeypatch.setattr(
+        "web.routes.admin.create_lesson_type_record",
+        fail_create,
+    )
+
+    response = client.post(
+        "/admin/lesson-types/new",
+        data={
+            "name": "Conversation",
+            "description": "",
+            "duration_minutes": "60",
+            "slot_interval_minutes": "60",
+        },
+    )
+
+    assert response.status_code == 409
+
+    assert b"already exists" in response.data
+
+    # The flushed database change must have been rolled back.
+    assert db.session.scalar(
+        select(LessonType.id).where(
+            LessonType.name == "Conversation",
+        ),
+    ) is None
+
+    # No creation audit event should survive.
+    assert db.session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "lesson_type.created",
+        ),
+    ) is None
+
+
+def test_create_lesson_type_handles_unrelated_integrity_error(
+    client,
+    user_factory,
+    monkeypatch,
+):
+    admin = _make_admin(user_factory)
+    login_as(client, admin)
+
+    def fail_create(**kwargs):
+        db.session.add(
+            LessonType(
+                name=kwargs["name"],
+                duration_minutes=kwargs["duration_minutes"],
+                slot_interval_minutes=kwargs["slot_interval_minutes"],
+            ),
+        )
+        db.session.flush()
+
+        raise _make_integrity_error(
+            "some_other_constraint",
+        )
+
+    monkeypatch.setattr(
+        "web.routes.admin.create_lesson_type_record",
+        fail_create,
+    )
+
+    response = client.post(
+        "/admin/lesson-types/new",
+        data={
+            "name": "Conversation",
+            "description": "",
+            "duration_minutes": "60",
+            "slot_interval_minutes": "60",
+        },
+    )
+
+    assert response.status_code == 500
+
+    assert (
+            b"Unable to create the lesson type. Please try again."
+            in response.data
+    )
+
+    # The flushed insertion must have been rolled back.
+    assert db.session.scalar(
+        select(LessonType.id).where(
+            LessonType.name == "Conversation",
+        ),
+    ) is None
+
+    # No audit event should survive.
+    assert db.session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "lesson_type.created",
+        ),
+    ) is None
+
+
 def test_create_lesson_type_requires_fresh_login(
     client,
     user_factory,
@@ -593,6 +736,158 @@ def test_update_lesson_type_rejects_duplicate_name(
 
     assert lesson_type.name == "Conversation"
 
+    assert db.session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "lesson_type.updated",
+        ),
+    ) is None
+
+
+def test_update_lesson_type_handles_database_name_conflict(
+    client,
+    user_factory,
+    lesson_type_factory,
+    monkeypatch,
+):
+    admin = _make_admin(user_factory)
+
+    lesson_type = lesson_type_factory(
+        name="Conversation",
+    )
+
+    lesson_type_id = lesson_type.id
+
+    # Preserve the setup records before the route's rollback.
+    db.session.commit()
+
+    login_as(client, admin)
+
+    def fail_update(
+        lesson_type_id,
+        **kwargs,
+    ):
+        item = db.session.get(
+            LessonType,
+            lesson_type_id,
+        )
+
+        # Simulate an update that has already been flushed.
+        item.name = kwargs["name"]
+        item.description = kwargs["description"]
+        item.duration_minutes = kwargs["duration_minutes"]
+        item.slot_interval_minutes = kwargs["slot_interval_minutes"]
+
+        db.session.flush()
+
+        # Simulate the unique-name constraint violation.
+        raise _make_integrity_error(
+            "lesson_types_name_key",
+        )
+
+    monkeypatch.setattr(
+        "web.routes.admin.update_lesson_type_record",
+        fail_update,
+    )
+
+    response = client.post(
+        f"/admin/lesson-types/{lesson_type.id}/edit",
+        data={
+            "name": "Updated conversation",
+            "description": "Updated description.",
+            "duration_minutes": "45",
+            "slot_interval_minutes": "60",
+        },
+    )
+
+    assert response.status_code == 409
+
+    assert b"already exists" in response.data
+
+    # The original values must survive the rollback.
+    db.session.refresh(lesson_type)
+
+    assert lesson_type.name == "Conversation"
+    assert lesson_type.description is None
+    assert lesson_type.duration_minutes == 60
+    assert lesson_type.slot_interval_minutes == 60
+
+    # No update audit event should survive.
+    assert db.session.scalar(
+        select(AuditLog.id).where(
+            AuditLog.action == "lesson_type.updated",
+        ),
+    ) is None
+
+
+def test_update_lesson_type_handles_unrelated_integrity_error(
+    client,
+    user_factory,
+    lesson_type_factory,
+    monkeypatch,
+):
+    admin = _make_admin(user_factory)
+
+    lesson_type = lesson_type_factory(
+        name="Conversation",
+    )
+
+    # Preserve the setup records before the route's rollback.
+    db.session.commit()
+
+    login_as(client, admin)
+
+    def fail_update(
+        lesson_type_id,
+        **kwargs,
+    ):
+        item = db.session.get(
+            LessonType,
+            lesson_type_id,
+        )
+
+        # Simulate a successful flush before the failure.
+        item.name = kwargs["name"]
+        item.description = kwargs["description"]
+        item.duration_minutes = kwargs["duration_minutes"]
+        item.slot_interval_minutes = kwargs["slot_interval_minutes"]
+
+        db.session.flush()
+
+        raise _make_integrity_error(
+            "some_other_constraint",
+        )
+
+    monkeypatch.setattr(
+        "web.routes.admin.update_lesson_type_record",
+        fail_update,
+    )
+
+    response = client.post(
+        f"/admin/lesson-types/{lesson_type.id}/edit",
+        data={
+            "name": "Updated conversation",
+            "description": "Updated description.",
+            "duration_minutes": "45",
+            "slot_interval_minutes": "60",
+        },
+    )
+
+    assert response.status_code == 500
+
+    assert (
+            b"Unable to update the lesson type. Please try again."
+            in response.data
+    )
+
+    # The original values must survive the rollback.
+    db.session.refresh(lesson_type)
+
+    assert lesson_type.name == "Conversation"
+    assert lesson_type.description is None
+    assert lesson_type.duration_minutes == 60
+    assert lesson_type.slot_interval_minutes == 60
+
+    # No update audit event should survive.
     assert db.session.scalar(
         select(AuditLog.id).where(
             AuditLog.action == "lesson_type.updated",

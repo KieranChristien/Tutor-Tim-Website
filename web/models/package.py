@@ -10,7 +10,6 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
-    ForeignKeyConstraint,
     Index,
     Integer,
     Numeric,
@@ -88,12 +87,6 @@ class Package(db.Model):
             """price >= 0""",
             name="ck_packages_price",
         ),
-
-        UniqueConstraint(
-            "id",
-            "lesson_type_id",
-            name="uq_packages_id_lesson_type",
-        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -156,7 +149,6 @@ class Package(db.Model):
     student_packages: Mapped[list["StudentPackage"]] = relationship(
         back_populates="package",
         order_by="StudentPackage.id",
-        overlaps="lesson_type,student_packages",
     )
 
 
@@ -222,13 +214,6 @@ class StudentPackage(db.Model):
             """,
             name="ck_student_packages_status_balance",
         ),
-
-        ForeignKeyConstraint(
-            ["package_id", "lesson_type_id"],
-            ["packages.id", "packages.lesson_type_id"],
-            name="fk_student_packages_package_lesson_type",
-            ondelete="RESTRICT",
-        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -243,7 +228,7 @@ class StudentPackage(db.Model):
     )
 
     package_id: Mapped[int] = mapped_column(
-        Integer,
+        ForeignKey("packages.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -299,13 +284,11 @@ class StudentPackage(db.Model):
     # One package to many student_packages
     package: Mapped["Package"] = relationship(
         back_populates="student_packages",
-        overlaps="lesson_type,student_packages",
     )
 
     # One lesson_type to many student_packages
     lesson_type: Mapped["LessonType"] = relationship(
         back_populates="student_packages",
-        overlaps="package,student_packages",
     )
 
     # Many transactions to one student package

@@ -171,3 +171,165 @@ def test_purchase_rejects_invalid_provider_and_method(user_factory, package_fact
             method="hosted_checkout",
             idempotency_key="bad-provider",
         )
+
+
+def test_purchase_rejects_inactive_lesson_type(
+    user_factory,
+    lesson_type_factory,
+    package_factory,
+):
+    from web.services.package.purchase import (
+        PackageUnavailableError,
+    )
+
+    student = user_factory()
+
+    lesson_type = lesson_type_factory(
+        is_active=False,
+    )
+
+    package = package_factory(
+        lesson_type=lesson_type,
+        is_active=True,
+        price=Decimal("350.00"),
+    )
+
+    with pytest.raises(PackageUnavailableError):
+        create_package_purchase(
+            student_id=student.id,
+            package_id=package.id,
+            provider="payfast",
+            method="hosted_checkout",
+            idempotency_key="inactive-lesson-type",
+        )
+
+    assert db.session.scalar(
+        select(func.count()).select_from(StudentPackage),
+    ) == 0
+
+    assert db.session.scalar(
+        select(func.count()).select_from(Payment),
+    ) == 0
+
+
+def test_purchase_rejects_inactive_lesson_type(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+):
+    student = user_factory()
+    inactive_type = lesson_type_factory(is_active=False)
+    package = package_factory(lesson_type=inactive_type)
+
+    with pytest.raises(PackageUnavailableError, match="lesson type"):
+        create_package_purchase(
+            student_id=student.id,
+            package_id=package.id,
+            provider="payfast",
+            method="hosted_checkout",
+            idempotency_key="inactive-lesson-type",
+        )
+
+
+def test_purchase_rejects_missing_package(user_factory):
+    student = user_factory()
+
+    with pytest.raises(PackageUnavailableError, match="does not exist"):
+        create_package_purchase(
+            student_id=student.id,
+            package_id=999999,
+            provider="payfast",
+            method="hosted_checkout",
+            idempotency_key="missing-package",
+        )
+
+
+def test_purchase_normalises_idempotency_key(
+    user_factory,
+    package_factory,
+):
+    student = user_factory()
+    package = package_factory()
+
+    first = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="  normalised-purchase  ",
+    )
+
+    second = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="normalised-purchase",
+    )
+
+    assert first[0].id == second[0].id
+    assert first[1].id == second[1].id
+    assert first[1].idempotency_key == "normalised-purchase"
+
+
+def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
+    user_factory,
+    package_factory,
+    lesson_type_factory,
+):
+    first_student = user_factory()
+    second_student = user_factory()
+
+    original_type = lesson_type_factory(name="English")
+    replacement_type = lesson_type_factory(name="Mathematics")
+
+    package = package_factory(
+        lesson_type=original_type,
+        lesson_count=6,
+        price=Decimal("350.00"),
+        currency="EUR",
+    )
+
+    original_student_package, original_payment = create_package_purchase(
+        student_id=first_student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="original-paid-purchase",
+    )
+
+    # Simulate an administrator changing the catalogue package.
+    package.lesson_type_id = replacement_type.id
+    package.lesson_count = 10
+    package.price = Decimal("700.00")
+    package.currency = "USD"
+    db.session.flush()
+
+    new_student_package, new_payment = create_package_purchase(
+        student_id=second_student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="new-paid-purchase",
+    )
+
+    db.session.refresh(original_student_package)
+    db.session.refresh(original_payment)
+
+    # The original acquisition and payment remain unchanged.
+    assert original_student_package.lesson_type_id == original_type.id
+    assert original_student_package.credits_granted == 6
+    assert original_student_package.price_paid == Decimal("350.00")
+    assert original_student_package.currency == "EUR"
+
+    assert original_payment.amount == Decimal("350.00")
+    assert original_payment.currency == "EUR"
+
+    # A subsequent purchase uses the current catalogue configuration.
+    assert new_student_package.lesson_type_id == replacement_type.id
+    assert new_student_package.credits_granted == 10
+    assert new_student_package.price_paid == Decimal("700.00")
+    assert new_student_package.currency == "USD"
+
+    assert new_payment.amount == Decimal("700.00")
+    assert new_payment.currency == "USD"
