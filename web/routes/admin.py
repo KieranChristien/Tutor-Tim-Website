@@ -1152,7 +1152,7 @@ def update_package(package_id: int):
         return _render_package_form(
             form,
             package=package,
-            status_code=303,
+            status_code=409,
         )
 
     except IntegrityError as error:

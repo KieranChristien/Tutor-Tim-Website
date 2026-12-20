@@ -93,7 +93,11 @@ render_empty_state
 
 
                 <td>
-                    {% if package.price > 0 %} {{ package.price }} {% else %} Free {% endif %}
+                    {% if package.price > 0 %}
+                    {{ package.price }} {{ package.currency }}
+                    {% else %}
+                    Free
+                    {% endif %}
                 </td>
 
 
