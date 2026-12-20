@@ -19,9 +19,11 @@ from web import db, limiter
 from web.decorators import sensitive_token_response_headers, user_role_required
 from web.forms.admin import (
     AdminStudentSearchForm,
-    StudentStatusForm,
     LessonTypeForm,
     LessonTypeStatusForm,
+    PackageForm,
+    PackageStatusForm,
+    StudentStatusForm,
 )
 from web.forms.student import AccountForm
 from web.models import Lesson, Package, StudentPackage
@@ -36,12 +38,24 @@ from web.services.admin.lesson_types import (
     set_lesson_type_active,
     update_lesson_type as update_lesson_type_record,
 )
+from web.services.admin.packages import (
+    PackageConcurrentUpdateError,
+    PackageLessonTypeUnavailableError,
+    PackageNameConflictError,
+    PackageNotFoundError,
+    PackageUnchangedError,
+    create_package as create_package_record,
+    list_packages,
+    set_package_active,
+    update_package as update_package_record,
+)
 from web.services.audit import record_user_audit_event
 from web.services.database import commit_session, get_constraint_name
 from web.services.admin.students import (
-    StudentStatusUnchangedError,
     StudentNotFoundError,
-    set_student_active, StudentStatusError,
+    StudentStatusError,
+    StudentStatusUnchangedError,
+    set_student_active,
 )
 
 admin = Blueprint('admin', __name__, url_prefix="/admin")
@@ -708,6 +722,7 @@ def update_lesson_type(lesson_type_id: int):
             url_for("admin.lesson_types"),
             code=303,
         )
+
     except IntegrityError as error:
         is_name_conflict = _is_lesson_type_name_conflict(error)
 
@@ -857,5 +872,457 @@ def activate_lesson_type(lesson_type_id: int):
 def deactivate_lesson_type(lesson_type_id: int):
     return _change_lesson_type_status(
         lesson_type_id,
+        is_active=False,
+    )
+
+
+# ==================================================
+# PACKAGE MANAGEMENT
+# ==================================================
+
+def _is_package_name_conflict(
+    error: IntegrityError,
+) -> bool:
+    """Check whether an integrity error concerns the unique name."""
+
+    return get_constraint_name(error) == "packages_name_key"
+
+
+def _render_package_form(
+    form: PackageForm,
+    *,
+    package: Package | None = None,
+    status_code: int = 200,
+):
+    return render_template(
+        "admin/packages/form.html",
+        form=form,
+        package=package,
+    ), status_code
+
+
+@admin.get("/packages")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def packages():
+    """Display all packages."""
+
+    return render_template(
+        "admin/packages/index.html",
+        packages=list_packages(),
+        status_form=PackageStatusForm(),
+    )
+
+
+@admin.get("/packages/new")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def new_package():
+    """Display the package creation form."""
+
+    return _render_package_form(
+        PackageForm(),
+    )
+
+
+@admin.post("/packages/new")
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def create_package():
+    """Create a package."""
+
+    form = PackageForm()
+
+    if not form.validate_on_submit():
+        return _render_package_form(
+            form,
+            status_code=400,
+        )
+
+    try:
+        create_package_record(
+            lesson_type_id=form.lesson_type_id.data,
+            name=form.name.data,
+            description=form.description.data,
+            lesson_count=form.lesson_count.data,
+            price=form.price.data,
+            actor=current_user,
+        )
+
+    except PackageNameConflictError:
+        form.name.errors.append(
+            "A package with this name already exists.",
+        )
+
+        return _render_package_form(
+            form,
+            status_code=409,
+        )
+
+    except PackageLessonTypeUnavailableError:
+        form.lesson_type_id.errors.append(
+            "Lesson type unavailable.",
+        )
+
+        return _render_package_form(
+            form,
+            status_code=409,
+        )
+
+    except IntegrityError as error:
+        is_name_conflict = _is_package_name_conflict(error)
+
+        db.session.rollback()
+
+        if is_name_conflict:
+            form.name.errors.append(
+                "A package with this name already exists.",
+            )
+
+            return _render_package_form(
+                form,
+                status_code=409,
+            )
+
+        current_app.logger.exception(
+            "Package creation failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to create the package. Please try again.",
+            "error",
+        )
+
+        return _render_package_form(
+            form,
+            status_code=500,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Package creation failed.",
+        )
+
+        flash(
+            "Unable to create the package. Please try again.",
+            "error",
+        )
+
+        return _render_package_form(
+            form,
+            status_code=500,
+        )
+
+    if not commit_session(
+            success_message="Package created successfully.",
+    ):
+        return _render_package_form(
+            form,
+            status_code=500,
+        )
+
+    return redirect(
+        url_for("admin.packages"),
+        code=303,
+    )
+
+
+@admin.get("/packages/<int:package_id>/edit")
+@user_role_required(UserRole.ADMIN)
+@sensitive_token_response_headers
+def edit_package(package_id: int):
+    """Display the package editing form."""
+
+    package = db.session.get(
+        Package,
+        package_id,
+    )
+
+    if package is None:
+        abort(404)
+
+    form = PackageForm(
+        obj=package,
+        current_package=package,
+    )
+
+    return _render_package_form(
+        form,
+        package=package,
+    )
+
+
+@admin.post("/packages/<int:package_id>/edit")
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def update_package(package_id: int):
+    """Update an existing package."""
+
+    package = db.session.get(
+        Package,
+        package_id,
+    )
+
+    if package is None:
+        abort(404)
+
+    form = PackageForm(
+        current_package=package,
+    )
+
+    if not form.validate_on_submit():
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=400,
+        )
+
+    try:
+        update_package_record(
+            package_id,
+            lesson_type_id=form.lesson_type_id.data,
+            name=form.name.data,
+            description=form.description.data,
+            lesson_count=form.lesson_count.data,
+            price=form.price.data,
+            actor=current_user,
+        )
+
+    except PackageNotFoundError:
+        abort(404)
+
+    except PackageNameConflictError:
+        form.name.errors.append(
+            "A package with this name already exists.",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=409,
+        )
+
+    except PackageUnchangedError:
+        flash(
+            "No changes were made to the package.",
+            "notice",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except PackageLessonTypeUnavailableError:
+        form.lesson_type_id.errors.append(
+            "Lesson type unavailable.",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=409,
+        )
+
+    except PackageConcurrentUpdateError:
+        form.lesson_type_id.errors.append(
+            "Lesson type changed unexpectedly. Please try again.",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=409,
+        )
+
+    except IntegrityError as error:
+        is_name_conflict = _is_package_name_conflict(error)
+
+        db.session.rollback()
+
+        if is_name_conflict:
+            form.name.errors.append(
+                "A package with this name already exists.",
+            )
+
+            return _render_package_form(
+                form,
+                package=package,
+                status_code=409,
+            )
+
+        current_app.logger.exception(
+            "Package update failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to update the package. Please try again.",
+            "error",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=500,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Package update failed.",
+        )
+
+        flash(
+            "Unable to update the package. Please try again.",
+            "error",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=500,
+        )
+
+    if not commit_session(
+            success_message="Package updated successfully.",
+    ):
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=500,
+        )
+
+    return redirect(
+        url_for("admin.packages"),
+        code=303,
+    )
+
+
+def _change_package_status(
+    package_id: int,
+    *,
+    is_active: bool,
+):
+    """Activate or deactivate a package."""
+
+    form = PackageStatusForm()
+
+    if not form.validate_on_submit():
+        abort(400)
+
+    try:
+        set_package_active(
+            package_id,
+            is_active=is_active,
+            actor=current_user,
+        )
+
+    except PackageNotFoundError:
+        abort(404)
+
+    except PackageUnchangedError:
+        flash(
+            (
+                "The package is already active."
+                if is_active
+                else "The package is already inactive."
+            ),
+            "notice",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except PackageLessonTypeUnavailableError:
+        db.session.rollback()
+
+        flash(
+            "This package cannot be activated because its lesson type is inactive.",
+            "warning",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except PackageConcurrentUpdateError:
+        flash(
+            "Lesson type changed unexpectedly. Please try again.",
+            "warning",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=409,
+        )
+
+    commit_session(
+        success_message=(
+            "Package activated."
+            if is_active
+            else "Package deactivated."
+        ),
+    )
+
+    return redirect(
+        url_for("admin.packages"),
+        code=303,
+    )
+
+
+@admin.post(
+    "/packages/<int:package_id>/activate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def activate_package(package_id: int):
+    return _change_package_status(
+        package_id,
+        is_active=True,
+    )
+
+
+@admin.post(
+    "/packages/<int:package_id>/deactivate",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def deactivate_package(package_id: int):
+    return _change_package_status(
+        package_id,
         is_active=False,
     )

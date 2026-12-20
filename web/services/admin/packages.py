@@ -36,10 +36,6 @@ class PackageConcurrentUpdateError(PackageError):
     """The package changed while an administrative operation was running."""
 
 
-class PackageUnavailableError(PackageError):
-    """The requested package is inactive."""
-
-
 def _lock_lesson_type(lesson_type_id: int) -> LessonType:
     """Retrieve and lock a lesson type without checking its status."""
 
@@ -370,12 +366,6 @@ def update_package(
         name,
         exclude_id=package.id,
     )
-
-    # Don't allow inactive packages to be edited.
-    if not package.is_active:
-        raise PackageUnavailableError(
-            "The requested package is not available.",
-        )
 
     old_values = {
         "lesson_type_id": package.lesson_type_id,

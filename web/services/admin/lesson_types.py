@@ -25,10 +25,6 @@ class LessonTypeNameConflictError(LessonTypeError):
     """Another lesson type already uses the requested name."""
 
 
-class LessonTypeUnavailableError(LessonTypeError):
-    """The requested lesson type is inactive."""
-
-
 def _validate_name(name: str) -> str:
     """Validate and normalise a lesson type name."""
 
@@ -265,11 +261,6 @@ def update_lesson_type(
         name,
         exclude_id=lesson_type.id,
     )
-
-    if not lesson_type.is_active:
-        raise LessonTypeUnavailableError(
-            "The requested lesson type is not available.",
-        )
 
     old_values = {
         "name": lesson_type.name,
