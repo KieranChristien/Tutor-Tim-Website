@@ -249,7 +249,7 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
         lesson_type=original_type,
         lesson_count=4,
         price=Decimal("0.00"),
-        currency="EUR",
+        currency="USD",
     )
 
     original_claim = claim_free_package(
@@ -276,7 +276,7 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
     assert original_claim.lesson_type_id == original_type.id
     assert original_claim.credits_granted == 4
     assert original_claim.price_paid == Decimal("0.00")
-    assert original_claim.currency == "EUR"
+    assert original_claim.currency == "USD"
 
     # A subsequent acquisition uses the current package configuration.
     assert new_claim.lesson_type_id == replacement_type.id

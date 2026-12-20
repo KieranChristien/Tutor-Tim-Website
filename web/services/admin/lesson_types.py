@@ -351,4 +351,6 @@ def set_lesson_type_active(
         },
     )
 
+    db.session.flush()
+
     return lesson_type

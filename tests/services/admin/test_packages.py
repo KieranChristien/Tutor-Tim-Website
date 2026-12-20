@@ -42,10 +42,25 @@ def _get_package_audit(action, package):
 # LISTING
 # ==================================================
 
-def test_list_packages_returns_alphabetically(package_factory):
-    package_factory(name="Writing")
-    package_factory(name="Conversation")
-    package_factory(name="Grammar", is_active=False)
+def test_list_packages_returns_packages_in_expected_order(
+    package_factory,
+    lesson_type_factory,
+):
+    lesson_type = lesson_type_factory(name="English")
+
+    package_factory(
+        name="Writing",
+        lesson_type=lesson_type,
+    )
+    package_factory(
+        name="Conversation",
+        lesson_type=lesson_type,
+    )
+    package_factory(
+        name="Grammar",
+        lesson_type=lesson_type,
+        is_active=False,
+    )
 
     packages = list_packages()
 
@@ -82,7 +97,7 @@ def test_create_package_normalises_values_and_records_audit(
     assert package.description == "Five introductory lessons."
     assert package.lesson_count == 5
     assert package.price == Decimal("250.00")
-    assert package.currency == "EUR"
+    assert package.currency == "USD"
     assert package.is_active is True
 
     audit = _get_package_audit("package.created", package)
@@ -95,7 +110,7 @@ def test_create_package_normalises_values_and_records_audit(
         "description": "Five introductory lessons.",
         "lesson_count": 5,
         "price": "250.00",
-        "currency": "EUR",
+        "currency": "USD",
         "is_active": True,
     }
 
@@ -379,7 +394,7 @@ def test_update_package_allows_changing_lesson_type_after_acquisition(
         credits_granted=5,
         credits_remaining=3,
         price_paid=Decimal("500.00"),
-        currency="EUR",
+        currency="USD",
         status=StudentPackageStatus.ACTIVE,
     )
 
@@ -407,7 +422,7 @@ def test_update_package_allows_changing_lesson_type_after_acquisition(
     assert acquired.credits_granted == 5
     assert acquired.credits_remaining == 3
     assert acquired.price_paid == Decimal("500.00")
-    assert acquired.currency == "EUR"
+    assert acquired.currency == "USD"
 
 
 def test_update_package_allows_retaining_inactive_current_lesson_type(
@@ -651,3 +666,34 @@ def test_create_package_does_not_commit_caller_transaction(
             AuditLog.entity_id == str(package_id),
         ),
     ) is None
+
+
+def test_deactivating_package_preserves_student_acquisitions(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory(is_active=True)
+
+    acquisition = student_package_factory(
+        package=package,
+        credits_granted=5,
+        credits_remaining=3,
+        status=StudentPackageStatus.ACTIVE,
+    )
+
+    set_package_active(
+        package.id,
+        is_active=False,
+        actor=admin,
+    )
+
+    db.session.refresh(package)
+    db.session.refresh(acquisition)
+
+    assert package.is_active is False
+    assert acquisition.package_id == package.id
+    assert acquisition.credits_granted == 5
+    assert acquisition.credits_remaining == 3
+    assert acquisition.status == StudentPackageStatus.ACTIVE

@@ -185,7 +185,7 @@ def test_success_rejects_payment_currency_different_from_package(
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
-    payment.currency = "USD"
+    payment.currency = "EUR"
     with pytest.raises(PaymentProcessingError, match="currency does not match"):
         confirm_payment_success(
             payment_id=payment.id,

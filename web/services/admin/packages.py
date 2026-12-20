@@ -503,4 +503,6 @@ def set_package_active(
         },
     )
 
+    db.session.flush()
+
     return package

@@ -287,7 +287,7 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
         lesson_type=original_type,
         lesson_count=6,
         price=Decimal("350.00"),
-        currency="EUR",
+        currency="USD",
     )
 
     original_student_package, original_payment = create_package_purchase(
@@ -320,10 +320,10 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
     assert original_student_package.lesson_type_id == original_type.id
     assert original_student_package.credits_granted == 6
     assert original_student_package.price_paid == Decimal("350.00")
-    assert original_student_package.currency == "EUR"
+    assert original_student_package.currency == "USD"
 
     assert original_payment.amount == Decimal("350.00")
-    assert original_payment.currency == "EUR"
+    assert original_payment.currency == "USD"
 
     # A subsequent purchase uses the current catalogue configuration.
     assert new_student_package.lesson_type_id == replacement_type.id

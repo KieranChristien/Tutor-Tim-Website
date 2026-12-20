@@ -107,7 +107,7 @@ def package_factory(db_session, lesson_type_factory):
         name: str | None = None,
         lesson_count: int = 5,
         price: Decimal = Decimal("500.00"),
-        currency: str = "EUR",
+        currency: str = "USD",
         is_active: bool = True,
     ) -> Package:
         number = next(sequence)

@@ -40,7 +40,7 @@ def test_user_email_must_be_normalized(user_factory):
 
 def test_package_currency_must_be_uppercase(package_factory):
     package = package_factory()
-    package.currency = "eur"
+    package.currency = "usd"
     with pytest.raises(IntegrityError):
         db.session.flush()
     db.session.rollback()
@@ -78,7 +78,7 @@ def test_student_package_active_status_requires_positive_balance(
 
 def test_payment_currency_must_be_uppercase(student_package_factory, payment_factory):
     payment = payment_factory(student_package=student_package_factory())
-    payment.currency = "eur"
+    payment.currency = "usd"
     with pytest.raises(IntegrityError):
         db.session.flush()
     db.session.rollback()
