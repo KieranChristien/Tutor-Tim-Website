@@ -168,12 +168,12 @@ class PackageForm(FlaskForm):
     """Create or update a package."""
 
     lesson_type_id = SelectField(
-        "Lesson type",
+        "Lesson",
         coerce=int,
         choices=[],
         validators=[
             InputRequired(
-                "Please select a lesson type.",
+                "Please select a lesson.",
             ),
         ],
     )

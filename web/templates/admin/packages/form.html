@@ -1,0 +1,126 @@
+{% extends "admin/_base.html" %}
+
+{% from "_macros.html" import
+page_header,
+render_field,
+render_form_errors
+%}
+
+
+{% if package %}
+
+{% set page_title = "Edit package" %}
+{% set page_description = "Update the package format and lesson settings." %}
+
+{% else %}
+
+{% set page_title = "New package" %}
+{% set page_description = "Configure a new package format for your tutoring operation." %}
+
+{% endif %}
+
+
+{% block title %}{{ page_title }} | Tutor Tim Administration{% endblock %}
+
+
+{% block admin_content %}
+
+{% call page_header(
+"Package management",
+page_title,
+page_description
+) %}
+
+<a
+        href="{{ url_for('admin.packages') }}"
+        class="btn btn-ghost"
+>
+    Back to packages
+</a>
+
+{% endcall %}
+
+
+<section class="admin-card">
+
+    <form
+            class="admin-form"
+            method="post"
+    >
+
+        {{ form.hidden_tag() }}
+
+        {{ render_form_errors(form) }}
+
+
+        <div>
+
+            <h2>Lesson information</h2>
+
+            <p class="admin-page-description">
+                Provide the name and description of this package.
+            </p>
+
+        </div>
+
+
+        {{ render_field(
+        form.name,
+        "This name will be displayed when managing packages."
+        ) }}
+
+
+        {{ render_field(
+        form.description,
+        "An optional description explaining the purpose of this package.",
+        "admin-textarea"
+        ) }}
+
+
+        <div>
+
+            <h2>Package settings</h2>
+
+            <p class="admin-page-description">
+                Configure the package pricing, lesson type, and number of lessons credited.
+            </p>
+
+        </div>
+
+
+        {{ render_field(
+        form.lesson_type_id,
+        "The type of lesson."
+        ) }}
+
+
+        {{ render_field(
+        form.lesson_count,
+        "How many lessons are credited when bought."
+        ) }}
+
+
+        {{ render_field(
+        form.price,
+        "How much the package costs. Leave '0.00' for free packages."
+        ) }}
+
+
+        <div class="admin-form-actions">
+
+            {{ form.submit(class_="btn") }}
+
+            <a
+                    href="{{ url_for('admin.packages') }}"
+                    class="btn btn-ghost"
+            >
+                Cancel
+            </a>
+
+        </div>
+
+    </form>
+
+</section>
+
+{% endblock %}

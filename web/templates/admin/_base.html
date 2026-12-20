@@ -113,12 +113,31 @@
                 <span aria-hidden="true">▤</span>
                 Lesson types
                 </a>
-
-                <span class="admin-nav-link is-disabled"
-                      aria-disabled="true">
-                    <span aria-hidden="true">▣</span>
-                    Packages
-                </span>
+                <a href="{{ url_for('admin.packages') }}"
+                   class="admin-nav-link{% if request.endpoint in [
+                       'admin.packages',
+                       'admin.new_package',
+                       'admin.create_package',
+                       'admin.edit_package',
+                       'admin.update_package',
+                       'admin.activate_package',
+                       'admin.deactivate_package'
+                   ] %} active{% endif %}"
+                   {% if request.endpoint in [
+                'admin.packages',
+                'admin.new_package',
+                'admin.create_package',
+                'admin.edit_package',
+                'admin.update_package',
+                'admin.activate_package',
+                'admin.deactivate_package'
+                ] %}
+                aria-current="page"
+                {% endif %}
+                >
+                <span aria-hidden="true">▣</span>
+                Packages
+                </a>
 
             </section>
 

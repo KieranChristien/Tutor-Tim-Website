@@ -1130,6 +1130,8 @@ def update_package(package_id: int):
         )
 
     except PackageLessonTypeUnavailableError:
+        db.session.rollback()
+
         form.lesson_type_id.errors.append(
             "Lesson type unavailable.",
         )
@@ -1141,6 +1143,8 @@ def update_package(package_id: int):
         )
 
     except PackageConcurrentUpdateError:
+        db.session.rollback()
+
         form.lesson_type_id.errors.append(
             "Lesson type changed unexpectedly. Please try again.",
         )
@@ -1148,7 +1152,7 @@ def update_package(package_id: int):
         return _render_package_form(
             form,
             package=package,
-            status_code=409,
+            status_code=303,
         )
 
     except IntegrityError as error:
@@ -1266,6 +1270,8 @@ def _change_package_status(
         )
 
     except PackageConcurrentUpdateError:
+        db.session.rollback()
+
         flash(
             "Lesson type changed unexpectedly. Please try again.",
             "warning",
@@ -1273,7 +1279,7 @@ def _change_package_status(
 
         return redirect(
             url_for("admin.packages"),
-            code=409,
+            code=303,
         )
 
     commit_session(

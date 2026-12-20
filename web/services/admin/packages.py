@@ -1,6 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
+from sqlalchemy.orm import contains_eager
 
 from web import db
 from web.constants.currencies import BASE_CURRENCY
@@ -241,7 +242,14 @@ def list_packages() -> list[Package]:
     """Return packages in alphabetical order."""
 
     return db.session.scalars(
-        select(Package).order_by(
+        select(Package)
+        .join(Package.lesson_type)
+        .options(
+            contains_eager(Package.lesson_type),
+        )
+        .order_by(
+            LessonType.name.asc(),
+            Package.price.asc(),
             Package.name.asc(),
             Package.id.asc(),
         ),
