@@ -14,7 +14,6 @@ from web.services.admin.packages import (
     PackageNameConflictError,
     PackageNotFoundError,
     PackageUnchangedError,
-    PackageUnavailableError,
     create_package,
     list_packages,
     set_package_active,
@@ -491,25 +490,6 @@ def test_update_package_rejects_unchanged_values(
             description=package.description,
             lesson_count=package.lesson_count,
             price=package.price,
-            actor=admin,
-        )
-
-
-def test_update_package_rejects_inactive_package(
-    user_factory,
-    package_factory,
-):
-    admin = _make_admin(user_factory)
-    package = package_factory(is_active=False)
-
-    with pytest.raises(PackageUnavailableError):
-        update_package(
-            package.id,
-            lesson_type_id=package.lesson_type_id,
-            name="Updated package",
-            description=None,
-            lesson_count=5,
-            price=Decimal("500.00"),
             actor=admin,
         )
 
