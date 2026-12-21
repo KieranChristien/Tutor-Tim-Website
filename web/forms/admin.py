@@ -8,7 +8,7 @@ from wtforms import (
     SelectField,
     StringField,
     SubmitField,
-    TextAreaField, DecimalField,
+    TextAreaField, DecimalField, BooleanField,
 )
 from wtforms.validators import ValidationError, InputRequired
 
@@ -209,6 +209,39 @@ class PackageForm(FlaskForm):
         filters=[strip_string],
     )
 
+    display_label = TextAreaField(
+        "Package Label",
+        validators=string_validators(
+            max_len=80,
+        ),
+        render_kw=string_render_kw(
+            max_len=80,
+        ),
+        filters=[strip_string],
+    )
+
+    recommended_pace = TextAreaField(
+        "Recommended Pace",
+        validators=string_validators(
+            max_len=100,
+        ),
+        render_kw=string_render_kw(
+            max_len=100,
+        ),
+        filters=[strip_string],
+    )
+
+    ideal_for = TextAreaField(
+        "Target",
+        validators=string_validators(
+            max_len=200,
+        ),
+        render_kw=string_render_kw(
+            max_len=200,
+        ),
+        filters=[strip_string],
+    )
+
     lesson_count = IntegerField(
         "Lesson count",
         default=1,
@@ -243,6 +276,10 @@ class PackageForm(FlaskForm):
             required_message="Please enter the package price.",
             input_type="number",
         ),
+    )
+
+    is_one_time = BooleanField(
+        "One time acquisition",
     )
 
     submit = SubmitField("Save package")

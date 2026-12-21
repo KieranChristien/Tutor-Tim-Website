@@ -6,6 +6,7 @@ from sqlalchemy import select
 from tests.support.users import make_verified_user
 
 from web import db
+from web.constants.currencies import BASE_CURRENCY
 from web.models.audit_log import AuditLog
 from web.models.package import StudentPackageStatus, Package
 from web.models.user import User, UserRole
@@ -97,7 +98,7 @@ def test_create_package_normalises_values_and_records_audit(
     assert package.description == "Five introductory lessons."
     assert package.lesson_count == 5
     assert package.price == Decimal("250.00")
-    assert package.currency == "USD"
+    assert package.currency == BASE_CURRENCY
     assert package.is_active is True
 
     audit = _get_package_audit("package.created", package)
@@ -110,7 +111,7 @@ def test_create_package_normalises_values_and_records_audit(
         "description": "Five introductory lessons.",
         "lesson_count": 5,
         "price": "250.00",
-        "currency": "USD",
+        "currency": BASE_CURRENCY,
         "is_active": True,
     }
 
@@ -394,7 +395,7 @@ def test_update_package_allows_changing_lesson_type_after_acquisition(
         credits_granted=5,
         credits_remaining=3,
         price_paid=Decimal("500.00"),
-        currency="USD",
+        currency=BASE_CURRENCY,
         status=StudentPackageStatus.ACTIVE,
     )
 
@@ -422,7 +423,7 @@ def test_update_package_allows_changing_lesson_type_after_acquisition(
     assert acquired.credits_granted == 5
     assert acquired.credits_remaining == 3
     assert acquired.price_paid == Decimal("500.00")
-    assert acquired.currency == "USD"
+    assert acquired.currency == BASE_CURRENCY
 
 
 def test_update_package_allows_retaining_inactive_current_lesson_type(

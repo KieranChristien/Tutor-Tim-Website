@@ -1613,6 +1613,119 @@ p {
     gap: 10px;
 }
 
+/* ---------- admin toggle switch ---------- */
+
+.admin-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+
+    padding: 16px 18px;
+
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+
+    cursor: pointer;
+
+    transition: border-color 150ms ease,
+    background 150ms ease;
+}
+
+.admin-toggle:hover {
+    border-color: var(--sage);
+}
+
+.admin-toggle-copy {
+    display: grid;
+    gap: 5px;
+}
+
+.admin-toggle-copy .admin-label {
+    margin: 0;
+}
+
+.admin-toggle-copy .admin-help {
+    line-height: 1.5;
+}
+
+/* Visually hide the native checkbox but retain keyboard access. */
+
+.admin-switch-input {
+    position: absolute;
+
+    width: 1px;
+    height: 1px;
+
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* Switch background */
+
+.admin-switch-track {
+    position: relative;
+
+    flex: 0 0 46px;
+    width: 46px;
+    height: 26px;
+
+    border-radius: 999px;
+
+    background: var(--line);
+
+    transition: background 180ms ease;
+}
+
+/* Switch thumb */
+
+.admin-switch-track::after {
+    content: "";
+
+    position: absolute;
+    top: 3px;
+    left: 3px;
+
+    width: 20px;
+    height: 20px;
+
+    border-radius: 50%;
+
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+
+    transition: transform 180ms ease;
+}
+
+/* Enabled state */
+
+.admin-switch-input:checked + .admin-switch-track {
+    background: var(--sage);
+}
+
+.admin-switch-input:checked + .admin-switch-track::after {
+    transform: translateX(20px);
+}
+
+/* Keyboard focus */
+
+.admin-switch-input:focus-visible + .admin-switch-track {
+    outline: 2px solid var(--sage);
+    outline-offset: 3px;
+}
+
+/* Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-toggle,
+    .admin-switch-track,
+    .admin-switch-track::after {
+        transition: none;
+    }
+}
+
 
 /* ============================================================
    CARDS AND METRICS
@@ -2069,4 +2182,36 @@ p {
         flex-wrap: wrap;
     }
 
+}
+
+
+/* ---------- package card additions ---------- */
+
+.pack-description {
+    margin: 8px 0 0;
+    color: var(--ink-soft);
+    font-size: 0.85rem;
+    line-height: 1.6;
+}
+
+.pack-status {
+    margin-bottom: 10px;
+}
+
+.pack--inactive {
+    border-style: dashed;
+}
+
+.pack-admin-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+}
+
+.pack-admin-actions form {
+    margin: 0;
+}
+
+.pack-admin-actions .btn {
+    width: 100%;
 }

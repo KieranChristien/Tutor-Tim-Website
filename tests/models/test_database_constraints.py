@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from web import db
+from web.constants.currencies import BASE_CURRENCY
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.calendar import CalendarConnection, CalendarProvider
 from web.models.notification import (
@@ -40,7 +41,7 @@ def test_user_email_must_be_normalized(user_factory):
 
 def test_package_currency_must_be_uppercase(package_factory):
     package = package_factory()
-    package.currency = "usd"
+    package.currency = BASE_CURRENCY.lower()
     with pytest.raises(IntegrityError):
         db.session.flush()
     db.session.rollback()
@@ -78,7 +79,7 @@ def test_student_package_active_status_requires_positive_balance(
 
 def test_payment_currency_must_be_uppercase(student_package_factory, payment_factory):
     payment = payment_factory(student_package=student_package_factory())
-    payment.currency = "usd"
+    payment.currency = BASE_CURRENCY.lower()
     with pytest.raises(IntegrityError):
         db.session.flush()
     db.session.rollback()

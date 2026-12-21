@@ -65,6 +65,12 @@ page_description
 
 
         {{ render_field(
+        form.display_label,
+        "An optional label displaying the purpose of this package.",
+        ) }}
+
+
+        {{ render_field(
         form.name,
         "This name will be displayed when managing packages."
         ) }}
@@ -74,6 +80,18 @@ page_description
         form.description,
         "An optional description explaining the purpose of this package.",
         "admin-textarea"
+        ) }}
+
+
+        {{ render_field(
+        form.recommended_pace,
+        "An optional recommended pace to take lessons."
+        ) }}
+
+
+        {{ render_field(
+        form.ideal_for,
+        "An optional example package's ideal use case."
         ) }}
 
 
@@ -104,6 +122,51 @@ page_description
         form.price,
         "How much the package costs. Leave '0.00' for free packages."
         ) }}
+
+
+        <div class="admin-form-field{% if form.is_one_time.errors %} has-errors{% endif %}">
+
+            <label
+                    class="admin-toggle"
+                    for="{{ form.is_one_time.id }}"
+            >
+
+        <span class="admin-toggle-copy">
+
+            <span class="admin-label">
+                {{ form.is_one_time.label.text }}
+            </span>
+
+            <span class="admin-help">
+                Restrict each student to one acquisition of this package.
+                A completed refund allows another acquisition.
+            </span>
+
+        </span>
+
+                {{ form.is_one_time(
+                class_="admin-switch-input",
+                role="switch"
+                ) }}
+
+                <span
+                        class="admin-switch-track"
+                        aria-hidden="true"
+                ></span>
+
+            </label>
+
+            {% if form.is_one_time.errors %}
+
+            <ul class="admin-field-errors">
+                {% for error in form.is_one_time.errors %}
+                <li>{{ error }}</li>
+                {% endfor %}
+            </ul>
+
+            {% endif %}
+
+        </div>
 
 
         <div class="admin-form-actions">

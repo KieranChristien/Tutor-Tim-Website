@@ -6,6 +6,7 @@ from itertools import count
 
 import pytest
 
+from web.constants.currencies import BASE_CURRENCY
 from web.models.lesson import Lesson, LessonStatus, LessonType
 from web.models.notification import Notification, NotificationChannel
 from web.models.outbox import OutboxEvent
@@ -107,7 +108,7 @@ def package_factory(db_session, lesson_type_factory):
         name: str | None = None,
         lesson_count: int = 5,
         price: Decimal = Decimal("500.00"),
-        currency: str = "USD",
+        currency: str = BASE_CURRENCY,
         is_active: bool = True,
     ) -> Package:
         number = next(sequence)
@@ -169,16 +170,18 @@ def student_package_factory(db_session, user_factory, package_factory):
             student_id=student.id,
             package_id=package.id,
             lesson_type_id=package.lesson_type_id,
-            credits_granted=granted,
-            credits_remaining=remaining,
+            package_name=package.name,
+            currency=currency or package.currency,
             price_paid=(
                 price_paid
                 if price_paid is not None
                 else package.price
             ),
-            currency=currency or package.currency,
+            credits_granted=granted,
+            credits_remaining=remaining,
             status=status or StudentPackageStatus.PENDING_PAYMENT,
             acquisition_idempotency_key=acquisition_idempotency_key,
+            is_one_time=package.is_one_time,
         )
 
         db_session.add(item)

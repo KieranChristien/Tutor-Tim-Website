@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 
 from sqlalchemy import inspect
 from sqlalchemy.engine import make_url
@@ -14,26 +15,53 @@ LOCAL_DATABASE_HOSTS = {
     "::1",
 }
 
+PROTECTED_DATABASES = {
+    "postgres",
+    "template0",
+    "template1",
+}
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Clear all application data from the local PostgreSQL database.",
     )
 
     parser.add_argument(
-        "--confirm",
-        action="store_true",
-        help="Confirm that the local database should be emptied.",
+        "--confirm-database",
+        required=True,
+        metavar="DATABASE_NAME",
+        help=(
+            "The exact database name to confirm. "
+            "This must match the configured database."
+        ),
     )
 
-    args = parser.parse_args()
+    return parser
 
-    if not args.confirm:
-        parser.error("Database reset not confirmed. Pass --confirm to continue.")
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
 
     app = create_app()
 
     database_url = make_url(app.config["SQLALCHEMY_DATABASE_URI"])
+
+    # --------------------------------------------------
+    # Explicit destructive-operation opt-in
+    # --------------------------------------------------
+
+    reset_allowed = os.environ.get(
+        "ALLOW_DESTRUCTIVE_DB_RESET",
+        "",
+    ).strip().lower()
+
+    if reset_allowed not in {"1", "true", "yes"}:
+        raise RuntimeError(
+            "Destructive database reset is disabled. "
+            "Set ALLOW_DESTRUCTIVE_DB_RESET=true in your "
+            "local environment to enable it.",
+        )
 
     # --------------------------------------------------
     # Safety checks
@@ -50,8 +78,23 @@ def main() -> None:
             f"{database_host or 'unknown'}",
         )
 
-    if not database_url.database:
-        raise RuntimeError("Could not determine the target database name.")
+    database_name = database_url.database
+
+    if not database_name:
+        raise RuntimeError(
+            "Could not determine the target database name.",
+        )
+
+    if database_name.lower() in PROTECTED_DATABASES:
+        raise RuntimeError(
+            f"Refusing to reset protected database {database_name!r}.",
+        )
+
+    if args.confirm_database != database_name:
+        raise RuntimeError(
+            "Database confirmation does not match the configured database. "
+            f"Expected {database_name!r}.",
+        )
 
     print()
     print("LOCAL DATABASE RESET")
@@ -120,7 +163,6 @@ def main() -> None:
                 f"""
                 TRUNCATE TABLE {qualified_tables}
                 RESTART IDENTITY
-                CASCADE
                 """,
             )
 

@@ -73,6 +73,23 @@ class Package(db.Model):
         ),
         CheckConstraint(
             """
+            (
+            length(trim(display_label)) > 0
+            AND display_label = upper(display_label)
+            ) OR display_label IS NULL
+            """,
+            name="ck_packages_display_label",
+        ),
+        CheckConstraint(
+            "length(trim(ideal_for)) > 0 OR ideal_for IS NULL",
+            name="ck_packages_ideal_for",
+        ),
+        CheckConstraint(
+            "length(trim(recommended_pace)) > 0 OR recommended_pace IS NULL",
+            name="ck_packages_recommended_pace",
+        ),
+        CheckConstraint(
+            """
             length(trim(currency)) = 3
             AND length(currency) = 3
             AND currency = upper(currency)
@@ -111,6 +128,21 @@ class Package(db.Model):
         nullable=True,
     )
 
+    display_label: Mapped[str | None] = mapped_column(
+        String(80),
+        nullable=True,
+    )
+
+    ideal_for: Mapped[str | None] = mapped_column(
+        String(200),
+        nullable=True,
+    )
+
+    recommended_pace: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
     lesson_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -118,14 +150,21 @@ class Package(db.Model):
         server_default="1",
     )
 
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        nullable=False,
+    )
+
     price: Mapped[Decimal] = mapped_column(
         Numeric(10, 2),
         nullable=False,
     )
 
-    currency: Mapped[str] = mapped_column(
-        String(3),
+    is_one_time: Mapped[bool] = mapped_column(
+        Boolean,
         nullable=False,
+        default=False,
+        server_default=false(),
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -156,6 +195,10 @@ class StudentPackage(db.Model):
     __tablename__ = "student_packages"
 
     __table_args__ = (
+        CheckConstraint(
+            "length(trim(package_name)) > 0",
+            name="ck_student_packages_package_name_not_empty",
+        ),
         CheckConstraint(
             """credits_granted > 0""",
             name="ck_student_packages_credits_granted",
@@ -214,6 +257,25 @@ class StudentPackage(db.Model):
             """,
             name="ck_student_packages_status_balance",
         ),
+
+        Index(
+            "uq_student_packages_one_time_claim",
+            "student_id",
+            "package_id",
+            unique=True,
+            postgresql_where=text(
+                f"""
+            is_one_time IS TRUE
+            AND status <> '{StudentPackageStatus.REFUNDED.value}'
+            """
+            ),
+            sqlite_where=text(
+                f"""
+            is_one_time IS TRUE
+            AND status <> '{StudentPackageStatus.REFUNDED.value}'
+            """
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -239,6 +301,21 @@ class StudentPackage(db.Model):
         index=True,
     )
 
+    package_name: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        nullable=False,
+    )
+
+    price_paid: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2),
+        nullable=False,
+    )
+
     credits_granted: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -249,31 +326,28 @@ class StudentPackage(db.Model):
         nullable=False,
     )
 
-    price_paid: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2),
-        nullable=False,
-    )
-
-    currency: Mapped[str] = mapped_column(
-        String(3),
-        nullable=False,
-    )
-
     status: Mapped[StudentPackageStatus] = mapped_column(
         nullable=False,
-    )
-
-    purchased_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=func.now(),
-        server_default=func.now(),
     )
 
     acquisition_idempotency_key: Mapped[str | None] = mapped_column(
         String(120),
         nullable=True,
         unique=True,
+    )
+
+    is_one_time: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
+    acquired_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=func.now(),
+        server_default=func.now(),
     )
 
     # One student to many student packages

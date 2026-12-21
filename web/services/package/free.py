@@ -202,12 +202,14 @@ def claim_free_package(
         student_id=student.id,
         package_id=package.id,
         lesson_type_id=package.lesson_type_id,
+        package_name=package.name,
+        currency=package.currency,
+        price_paid=Decimal("0.00"),
         credits_granted=package.lesson_count,
         credits_remaining=0,
-        price_paid=Decimal("0.00"),
-        currency=package.currency,
         status=StudentPackageStatus.PENDING_ACTIVATION,
         acquisition_idempotency_key=idempotency_key,
+        is_one_time=package.is_one_time,
     )
 
     db.session.add(student_package)

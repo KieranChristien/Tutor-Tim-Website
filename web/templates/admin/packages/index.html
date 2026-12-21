@@ -2,8 +2,8 @@
 
 {% from "_macros.html" import
 page_header,
-status_badge,
-render_empty_state
+render_empty_state,
+render_package_card
 %}
 
 {% block title %}Packages | Tutor Tim Administration{% endblock %}
@@ -39,144 +39,19 @@ render_empty_state
 
     </div>
 
-
     {% if packages %}
 
-    <div class="admin-table-wrapper">
+    <div class="cards cards-4 packs">
 
-        <table class="admin-table">
+        {% for package in packages %}
 
-            <thead>
+        {{ render_package_card(
+        package,
+        admin_view=True,
+        status_form=status_form
+        ) }}
 
-            <tr>
-                <th>Package</th>
-                <th>Lesson</th>
-                <th>Lesson Count</th>
-                <th>Price</th>
-                <th>Status</th>
-                <th>Actions</th>
-            </tr>
-
-            </thead>
-
-
-            <tbody>
-
-            {% for package in packages %}
-
-            <tr>
-
-                <td>
-
-                    <strong>
-                        {{ package.name }}
-                    </strong>
-
-                    {% if package.description %}
-
-                    <p class="admin-help wrap-table">
-                        {{ package.description }}
-                    </p>
-
-                    {% endif %}
-
-                </td>
-
-                <td>
-                    {{ package.lesson_type.name }}
-                </td>
-
-
-                <td>
-                    {{ package.lesson_count }} lesson{% if package.lesson_count > 1 %}s{% endif %}
-                </td>
-
-
-                <td>
-                    {% if package.price > 0 %}
-                    {{ package.price }} {{ package.currency }}
-                    {% else %}
-                    Free
-                    {% endif %}
-                </td>
-
-
-                <td>
-                    {{ status_badge(package.is_active) }}
-                </td>
-
-
-                <td>
-
-                    <div class="admin-form-actions">
-
-                        <a
-                                href="{{ url_for(
-                                    'admin.edit_package',
-                                    package_id=package.id
-                                ) }}"
-                                class="btn btn-ghost"
-                        >
-                            Edit
-                        </a>
-
-
-                        {% if package.is_active %}
-
-                        <form
-                                method="post"
-                                action="{{ url_for(
-                                    'admin.deactivate_package',
-                                    package_id=package.id
-                                ) }}"
-                        >
-
-                            {{ status_form.hidden_tag() }}
-
-                            <button
-                                    type="submit"
-                                    class="btn btn-danger"
-                                    title="Existing lessons and packages will be preserved."
-                            >
-                                Deactivate
-                            </button>
-
-                        </form>
-
-                        {% else %}
-
-                        <form
-                                method="post"
-                                action="{{ url_for(
-                                    'admin.activate_package',
-                                    package_id=package.id
-                                ) }}"
-                        >
-
-                            {{ status_form.hidden_tag() }}
-
-                            <button
-                                    type="submit"
-                                    class="btn"
-                            >
-                                Activate
-                            </button>
-
-                        </form>
-
-                        {% endif %}
-
-                    </div>
-
-                </td>
-
-            </tr>
-
-            {% endfor %}
-
-            </tbody>
-
-        </table>
+        {% endfor %}
 
     </div>
 

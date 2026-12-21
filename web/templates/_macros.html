@@ -176,3 +176,170 @@
 {% endif %}
 
 {% endmacro %}
+
+
+{% macro render_package_card(
+package,
+admin_view=False,
+status_form=None
+) %}
+
+<article class="pack{% if admin_view and not package.is_active %} pack--inactive{% endif %}">
+
+    {% if package.display_label %}
+    <p class="pack-label">
+        {{ package.display_label }}
+    </p>
+    {% endif %}
+
+    <h3>{{ package.name }}</h3>
+
+    {% if package.price > 0 %}
+
+    <p class="pack-price">
+        <span>
+            {{ package.price|money(package.currency) }}
+        </span>
+
+        <em>
+            {% if package.lesson_count == 1 %}
+            / lesson
+            {% else %}
+            / {{ package.lesson_count }} lessons
+            {% endif %}
+        </em>
+    </p>
+
+    <p class="pack-rate">
+        {{ (
+        package.price / package.lesson_count
+        )|money(package.currency) }}
+        effective rate per lesson
+    </p>
+
+    {% else %}
+
+    <p class="pack-price">
+        <span>Free</span>
+    </p>
+
+    {% endif %}
+
+    <dl class="pack-facts">
+
+        <div>
+            <dt>Structure</dt>
+            <dd>
+                {{ package.lesson_count }}
+                ×
+                {{ package.lesson_type.duration_minutes }}
+                minutes
+            </dd>
+        </div>
+
+        {% if package.recommended_pace %}
+        <div>
+            <dt>Suggested pace</dt>
+            <dd>{{ package.recommended_pace }}</dd>
+        </div>
+        {% endif %}
+
+        {% if package.ideal_for %}
+        <div>
+            <dt>Ideal for</dt>
+            <dd>{{ package.ideal_for }}</dd>
+        </div>
+        {% endif %}
+
+        {% if admin_view and package.is_one_time %}
+        <div>
+            <dt>Purchase rule</dt>
+            <dd>One active acquisition per student</dd>
+        </div>
+        {% endif %}
+
+    </dl>
+
+    {% if admin_view %}
+
+    {% if package.description %}
+    <dl class="pack-facts pack-description">
+        {{ package.description }}
+    </dl>
+    {% endif %}
+
+    <div class="pack-cta pack-admin-actions">
+
+        <a
+                href="{{ url_for(
+                'admin.edit_package',
+                package_id=package.id
+            ) }}"
+                class="btn btn-ghost"
+        >
+            Edit package
+        </a>
+
+        {% if package.is_active %}
+
+        <form
+                method="post"
+                action="{{ url_for(
+                'admin.deactivate_package',
+                package_id=package.id
+            ) }}"
+        >
+            {{ status_form.hidden_tag() }}
+
+            <button
+                    type="submit"
+                    class="btn btn-danger"
+                    title="Existing student packages and lessons will be preserved."
+            >
+                Deactivate
+            </button>
+        </form>
+
+        {% else %}
+
+        <form
+                method="post"
+                action="{{ url_for(
+                'admin.activate_package',
+                package_id=package.id
+            ) }}"
+        >
+            {{ status_form.hidden_tag() }}
+
+            <button type="submit" class="btn">
+                Activate
+            </button>
+        </form>
+
+        {% endif %}
+    </div>
+
+    {% else %}
+
+    <div class="pack-cta">
+
+        <a
+                class="btn btn-small"
+                href="https://calendly.com/timothychristien/lesson-50-minutes"
+                target="_blank"
+                rel="noopener"
+        >
+            {% if package.lesson_count == 1 %}
+            Book a 50-minute lesson
+            {% else %}
+            Book this package
+            {% endif %}
+        </a>
+
+    </div>
+
+    {% endif %}
+
+</article>
+
+{% endmacro %}

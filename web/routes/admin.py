@@ -951,8 +951,12 @@ def create_package():
             lesson_type_id=form.lesson_type_id.data,
             name=form.name.data,
             description=form.description.data,
+            display_label=form.display_label.data,
+            ideal_for=form.ideal_for.data,
+            recommended_pace=form.recommended_pace.data,
             lesson_count=form.lesson_count.data,
             price=form.price.data,
+            is_one_time=form.is_one_time.data,
             actor=current_user,
         )
 
@@ -1099,8 +1103,12 @@ def update_package(package_id: int):
             lesson_type_id=form.lesson_type_id.data,
             name=form.name.data,
             description=form.description.data,
+            display_label=form.display_label.data,
+            ideal_for=form.ideal_for.data,
+            recommended_pace=form.recommended_pace.data,
             lesson_count=form.lesson_count.data,
             price=form.price.data,
+            is_one_time=form.is_one_time.data,
             actor=current_user,
         )
 

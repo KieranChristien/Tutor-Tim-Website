@@ -3,6 +3,7 @@ from flask_bootstrap import Bootstrap5
 
 from web.config import load_config
 from web.extensions import csrf, db, limiter, login_manager, migrate
+from web.services.currency import format_money
 
 
 # --------------------------------------------------
@@ -48,6 +49,15 @@ def create_app() -> Flask:
     from web.routes import register_blueprints
 
     register_blueprints(app)
+
+    # --------------------------------------------------
+    # Register template filters
+    # --------------------------------------------------
+
+    app.add_template_filter(
+        format_money,
+        "money",
+    )
 
     # --------------------------------------------------
     # Register error handlers

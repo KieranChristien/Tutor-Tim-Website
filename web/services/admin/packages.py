@@ -118,6 +118,69 @@ def _validate_description(description: str | None) -> str | None:
     return description or None
 
 
+def _validate_display_label(display_label: str | None) -> str | None:
+    """Normalise an optional package display label."""
+
+    if display_label is None:
+        return None
+
+    if not isinstance(display_label, str):
+        raise ValueError(
+            "The package display_label must be a string.",
+        )
+
+    display_label = display_label.strip().upper()
+
+    if len(display_label) > 80:
+        raise ValueError(
+            "The package display_label must be 80 characters or fewer.",
+        )
+
+    return display_label or None
+
+
+def _validate_ideal_for(ideal_for: str | None) -> str | None:
+    """Normalise an optional package ideal for."""
+
+    if ideal_for is None:
+        return None
+
+    if not isinstance(ideal_for, str):
+        raise ValueError(
+            "The package ideal_for must be a string.",
+        )
+
+    ideal_for = ideal_for.strip()
+
+    if len(ideal_for) > 200:
+        raise ValueError(
+            "The package ideal_for must be 200 characters or fewer.",
+        )
+
+    return ideal_for or None
+
+
+def _validate_recommended_pace(recommended_pace: str | None) -> str | None:
+    """Normalise an optional package recommended pace."""
+
+    if recommended_pace is None:
+        return None
+
+    if not isinstance(recommended_pace, str):
+        raise ValueError(
+            "The package recommended_pace must be a string.",
+        )
+
+    recommended_pace = recommended_pace.strip()
+
+    if len(recommended_pace) > 100:
+        raise ValueError(
+            "The package recommended_pace must be 100 characters or fewer.",
+        )
+
+    return recommended_pace or None
+
+
 def _validate_lesson_count(lesson_count: int) -> None:
     """Validate package lesson count."""
 
@@ -261,8 +324,12 @@ def create_package(
     lesson_type_id: int,
     name: str,
     description: str | None,
+    display_label: str | None,
+    ideal_for: str | None,
+    recommended_pace: str | None,
     lesson_count: int,
     price: Decimal,
+    is_one_time: bool,
     actor: User,
 ) -> Package:
     """
@@ -277,8 +344,14 @@ def create_package(
     _validate_lesson_type(lesson_type_id)
     name = _validate_name(name)
     description = _validate_description(description)
+    display_label = _validate_display_label(display_label)
+    ideal_for = _validate_ideal_for(ideal_for)
+    recommended_pace = _validate_recommended_pace(recommended_pace)
     _validate_lesson_count(lesson_count)
     price = _validate_price(price)
+
+    if not isinstance(is_one_time, bool):
+        raise ValueError("is_one_time must be a boolean.")
 
     _validate_unique_name(name)
 
@@ -286,9 +359,13 @@ def create_package(
         lesson_type_id=lesson_type_id,
         name=name,
         description=description,
+        display_label=display_label,
+        ideal_for=ideal_for,
+        recommended_pace=recommended_pace,
         lesson_count=lesson_count,
         price=price,
         currency=BASE_CURRENCY,
+        is_one_time=is_one_time,
         is_active=True,
     )
 
@@ -323,8 +400,12 @@ def update_package(
     lesson_type_id: int,
     name: str,
     description: str | None,
+    display_label: str | None,
+    ideal_for: str | None,
+    recommended_pace: str | None,
     lesson_count: int,
     price: Decimal,
+    is_one_time: bool,
     actor: User,
 ) -> Package:
     """
@@ -367,8 +448,14 @@ def update_package(
 
     name = _validate_name(name)
     description = _validate_description(description)
+    display_label = _validate_display_label(display_label)
+    ideal_for = _validate_ideal_for(ideal_for)
+    recommended_pace = _validate_recommended_pace(recommended_pace)
     _validate_lesson_count(lesson_count)
     price = _validate_price(price)
+
+    if not isinstance(is_one_time, bool):
+        raise ValueError("is_one_time must be a boolean.")
 
     _validate_unique_name(
         name,
@@ -379,18 +466,26 @@ def update_package(
         "lesson_type_id": package.lesson_type_id,
         "name": package.name,
         "description": package.description,
+        "display_label": package.display_label,
+        "ideal_for": package.ideal_for,
+        "recommended_pace": package.recommended_pace,
         "lesson_count": package.lesson_count,
-        "price": str(package.price),
         "currency": package.currency,
+        "price": str(package.price),
+        "is_one_time": package.is_one_time,
     }
 
     new_values = {
         "lesson_type_id": lesson_type_id,
         "name": name,
         "description": description,
+        "display_label": display_label,
+        "ideal_for": ideal_for,
+        "recommended_pace": recommended_pace,
         "lesson_count": lesson_count,
-        "price": str(price),
         "currency": package.currency,
+        "price": str(price),
+        "is_one_time": is_one_time,
     }
 
     if old_values == new_values:
@@ -401,8 +496,12 @@ def update_package(
     package.lesson_type_id = lesson_type_id
     package.name = name
     package.description = description
+    package.display_label = display_label
+    package.ideal_for = ideal_for
+    package.recommended_pace = recommended_pace
     package.lesson_count = lesson_count
     package.price = price
+    package.is_one_time = is_one_time
 
     record_user_audit_event(
         actor=actor,

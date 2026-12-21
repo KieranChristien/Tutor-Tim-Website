@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from web import db
+from web.constants.currencies import BASE_CURRENCY
 from web.models.package import (
     CreditTransaction,
     CreditTransactionType,
@@ -249,7 +250,7 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
         lesson_type=original_type,
         lesson_count=4,
         price=Decimal("0.00"),
-        currency="USD",
+        currency=BASE_CURRENCY,
     )
 
     original_claim = claim_free_package(
@@ -261,7 +262,7 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
     # Simulate an administrator changing the catalogue package.
     package.lesson_type_id = replacement_type.id
     package.lesson_count = 8
-    package.currency = "USD"
+    package.currency = BASE_CURRENCY
     db.session.flush()
 
     new_claim = claim_free_package(
@@ -276,10 +277,10 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
     assert original_claim.lesson_type_id == original_type.id
     assert original_claim.credits_granted == 4
     assert original_claim.price_paid == Decimal("0.00")
-    assert original_claim.currency == "USD"
+    assert original_claim.currency == BASE_CURRENCY
 
     # A subsequent acquisition uses the current package configuration.
     assert new_claim.lesson_type_id == replacement_type.id
     assert new_claim.credits_granted == 8
     assert new_claim.price_paid == Decimal("0.00")
-    assert new_claim.currency == "USD"
+    assert new_claim.currency == BASE_CURRENCY

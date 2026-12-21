@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from web import db
+from web.constants.currencies import BASE_CURRENCY
 from web.models.outbox import OutboxEvent
 from web.models.package import StudentPackage, StudentPackageStatus
 from web.models.payment import Payment, PaymentProvider, PaymentMethod, PaymentStatus
@@ -287,7 +288,7 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
         lesson_type=original_type,
         lesson_count=6,
         price=Decimal("350.00"),
-        currency="USD",
+        currency=BASE_CURRENCY,
     )
 
     original_student_package, original_payment = create_package_purchase(
@@ -302,7 +303,7 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
     package.lesson_type_id = replacement_type.id
     package.lesson_count = 10
     package.price = Decimal("700.00")
-    package.currency = "USD"
+    package.currency = BASE_CURRENCY
     db.session.flush()
 
     new_student_package, new_payment = create_package_purchase(
@@ -320,16 +321,16 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
     assert original_student_package.lesson_type_id == original_type.id
     assert original_student_package.credits_granted == 6
     assert original_student_package.price_paid == Decimal("350.00")
-    assert original_student_package.currency == "USD"
+    assert original_student_package.currency == BASE_CURRENCY
 
     assert original_payment.amount == Decimal("350.00")
-    assert original_payment.currency == "USD"
+    assert original_payment.currency == BASE_CURRENCY
 
     # A subsequent purchase uses the current catalogue configuration.
     assert new_student_package.lesson_type_id == replacement_type.id
     assert new_student_package.credits_granted == 10
     assert new_student_package.price_paid == Decimal("700.00")
-    assert new_student_package.currency == "USD"
+    assert new_student_package.currency == BASE_CURRENCY
 
     assert new_payment.amount == Decimal("700.00")
-    assert new_payment.currency == "USD"
+    assert new_payment.currency == BASE_CURRENCY

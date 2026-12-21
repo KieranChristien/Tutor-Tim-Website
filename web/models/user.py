@@ -224,7 +224,7 @@ class User(UserMixin, db.Model):
     # Many student packages to one student
     student_packages: Mapped[list["StudentPackage"]] = relationship(
         back_populates="student",
-        order_by="StudentPackage.purchased_at",
+        order_by="StudentPackage.acquired_at",
     )
 
     # Many transactions to one user
