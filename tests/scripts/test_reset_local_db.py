@@ -27,6 +27,11 @@ def reset_command(app, monkeypatch):
     with a different database configuration.
     """
 
+    monkeypatch.setenv(
+        "ALLOW_DESTRUCTIVE_DB_RESET",
+        "true",
+    )
+
     monkeypatch.setattr(
         reset_local_db,
         "create_app",
