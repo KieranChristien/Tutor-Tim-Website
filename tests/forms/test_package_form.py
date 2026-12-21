@@ -8,6 +8,9 @@ def _package_form_data(lesson_type_id):
         "lesson_type_id": str(lesson_type_id),
         "name": "Existing package",
         "description": "",
+        "display_label": "STARTER",
+        "ideal_for": "Beginners",
+        "recommended_pace": "One lesson per week",
         "lesson_count": "5",
         "price": "500.00",
     })

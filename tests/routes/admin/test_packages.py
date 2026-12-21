@@ -25,6 +25,9 @@ def _package_data(lesson_type):
         "lesson_type_id": str(lesson_type.id),
         "name": "English Starter",
         "description": "Five introductory lessons.",
+        "display_label": "STARTER",
+        "ideal_for": "Students building confidence.",
+        "recommended_pace": "One lesson per week.",
         "lesson_count": "5",
         "price": "250.00",
     }
@@ -148,8 +151,12 @@ def test_admin_can_create_package(
 
     assert package is not None
     assert package.lesson_type_id == lesson_type.id
+    assert package.display_label == "STARTER"
+    assert package.ideal_for == "Students building confidence."
+    assert package.recommended_pace == "One lesson per week."
     assert package.lesson_count == 5
     assert str(package.price) == "250.00"
+    assert package.is_one_time is False
     assert package.is_active is True
 
     audit = db.session.scalar(
@@ -243,8 +250,12 @@ def test_admin_can_update_package(
         "lesson_type_id": str(package.lesson_type_id),
         "name": "English Advanced",
         "description": "Advanced lessons.",
+        "display_label": "ADVANCED",
+        "ideal_for": "Advanced positions",
+        "recommended_pace": "8 weeks, flexible",
         "lesson_count": "10",
         "price": "750.00",
+        "is_one_time": "y",
     }
 
     response = client.post(
@@ -258,8 +269,12 @@ def test_admin_can_update_package(
 
     assert package.name == "English Advanced"
     assert package.description == "Advanced lessons."
+    assert package.display_label == "ADVANCED"
+    assert package.ideal_for == "Advanced positions"
+    assert package.recommended_pace == "8 weeks, flexible"
     assert package.lesson_count == 10
     assert str(package.price) == "750.00"
+    assert package.is_one_time is True
 
     audit = db.session.scalar(
         select(AuditLog).where(

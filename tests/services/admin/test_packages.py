@@ -117,9 +117,13 @@ def test_create_package_normalises_values_and_records_audit(
         "lesson_type_id": lesson_type.id,
         "name": "English Starter",
         "description": "Five introductory lessons.",
+        "display_label": "STARTER COURSE",
+        "ideal_for": "Starting out",
+        "recommended_pace": "1 week, flexible",
         "lesson_count": 5,
         "price": "250.00",
         "currency": BASE_CURRENCY,
+        "is_one_time": False,
         "is_active": True,
     }
 
@@ -533,30 +537,42 @@ def test_update_package_updates_values_and_records_audit(
         lesson_type_id=package.lesson_type_id,
         name="  Advanced  ",
         description="  Advanced lessons.  ",
-        display_label=None,
-        ideal_for=None,
-        recommended_pace=None,
+        display_label="  Advanced  ",
+        ideal_for="  High stakes work  ",
+        recommended_pace="  6 weeks, flexible  ",
         lesson_count=10,
         price=Decimal("750.00"),
-        is_one_time=False,
+        is_one_time=True,
         actor=admin,
     )
 
     assert updated.name == "Advanced"
     assert updated.description == "Advanced lessons."
+    assert updated.display_label == "ADVANCED"
+    assert updated.ideal_for == "High stakes work"
+    assert updated.recommended_pace == "6 weeks, flexible"
     assert updated.lesson_count == 10
     assert updated.price == Decimal("750.00")
+    assert updated.is_one_time == True
 
     audit = _get_package_audit("package.updated", package)
 
     assert audit is not None
     assert audit.actor_user_id == admin.id
     assert audit.old_values["name"] == "Starter"
+    assert audit.old_values["display_label"] is None
+    assert audit.old_values["ideal_for"] is None
+    assert audit.old_values["recommended_pace"] is None
     assert audit.old_values["lesson_count"] == 5
     assert audit.old_values["price"] == "500.00"
+    assert audit.old_values["is_one_time"] == False
     assert audit.new_values["name"] == "Advanced"
+    assert audit.new_values["display_label"] == "ADVANCED"
+    assert audit.new_values["ideal_for"] == "High stakes work"
+    assert audit.new_values["recommended_pace"] == "6 weeks, flexible"
     assert audit.new_values["lesson_count"] == 10
     assert audit.new_values["price"] == "750.00"
+    assert audit.new_values["is_one_time"] == True
 
 
 def test_update_package_allows_changing_lesson_type_after_acquisition(
