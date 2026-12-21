@@ -209,7 +209,7 @@ class PackageForm(FlaskForm):
         filters=[strip_string],
     )
 
-    display_label = TextAreaField(
+    display_label = StringField(
         "Package Label",
         validators=string_validators(
             max_len=80,
@@ -220,7 +220,7 @@ class PackageForm(FlaskForm):
         filters=[strip_string],
     )
 
-    recommended_pace = TextAreaField(
+    recommended_pace = StringField(
         "Recommended Pace",
         validators=string_validators(
             max_len=100,
@@ -231,7 +231,7 @@ class PackageForm(FlaskForm):
         filters=[strip_string],
     )
 
-    ideal_for = TextAreaField(
+    ideal_for = StringField(
         "Target",
         validators=string_validators(
             max_len=200,
