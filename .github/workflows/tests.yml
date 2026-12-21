@@ -68,9 +68,9 @@ jobs:
         env:
           DATABASE_URI: postgresql+psycopg://postgres:postgres@localhost:5432/tutor_tim_migration_test
         run: |
-          flask --app run.py db upgrade
-          flask --app run.py db current
-          flask --app run.py db check
+          flask db upgrade
+          flask db current
+          flask db check
 
       - name: Run automated tests
         env:
