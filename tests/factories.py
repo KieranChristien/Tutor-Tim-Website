@@ -107,8 +107,9 @@ def package_factory(db_session, lesson_type_factory):
         lesson_type: LessonType | None = None,
         name: str | None = None,
         lesson_count: int = 5,
-        price: Decimal = Decimal("500.00"),
         currency: str = BASE_CURRENCY,
+        price: Decimal = Decimal("500.00"),
+        is_one_time: bool = False,
         is_active: bool = True,
     ) -> Package:
         number = next(sequence)
@@ -119,8 +120,9 @@ def package_factory(db_session, lesson_type_factory):
             lesson_type_id=lesson_type.id,
             name=name or f"Package {number}",
             lesson_count=lesson_count,
-            price=price,
             currency=currency,
+            price=price,
+            is_one_time=is_one_time,
             is_active=is_active,
         )
 

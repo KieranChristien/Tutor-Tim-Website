@@ -87,8 +87,12 @@ def test_create_package_normalises_values_and_records_audit(
         lesson_type_id=lesson_type.id,
         name="  English Starter  ",
         description="  Five introductory lessons.  ",
+        display_label=" Starter course ",
+        ideal_for=" Starting out ",
+        recommended_pace=" 1 week, flexible ",
         lesson_count=5,
         price=Decimal("250.00"),
+        is_one_time=False,
         actor=admin,
     )
 
@@ -96,9 +100,13 @@ def test_create_package_normalises_values_and_records_audit(
     assert package.lesson_type_id == lesson_type.id
     assert package.name == "English Starter"
     assert package.description == "Five introductory lessons."
+    assert package.display_label == "STARTER COURSE"
+    assert package.ideal_for == "Starting out"
+    assert package.recommended_pace == "1 week, flexible"
     assert package.lesson_count == 5
     assert package.price == Decimal("250.00")
     assert package.currency == BASE_CURRENCY
+    assert package.is_one_time is False
     assert package.is_active is True
 
     audit = _get_package_audit("package.created", package)
@@ -138,12 +146,118 @@ def test_create_package_normalises_optional_description(
         lesson_type_id=lesson_type.id,
         name="Conversation",
         description=description,
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=None,
         lesson_count=1,
         price=Decimal("100.00"),
+        is_one_time=False,
         actor=admin,
     )
 
     assert package.description == expected
+
+
+@pytest.mark.parametrize(
+    ("display_label", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("  pay-as-you-go  ", "PAY-AS-YOU-GO"),
+    ],
+)
+def test_create_package_normalises_optional_display_label(
+    user_factory,
+    lesson_type_factory,
+    display_label,
+    expected,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="Conversation",
+        description=None,
+        display_label=display_label,
+        ideal_for=None,
+        recommended_pace=None,
+        lesson_count=1,
+        price=Decimal("100.00"),
+        is_one_time=False,
+        actor=admin,
+    )
+
+    assert package.display_label == expected
+
+
+@pytest.mark.parametrize(
+    ("ideal_for", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("  One specific need  ", "One specific need"),
+    ],
+)
+def test_create_package_normalises_optional_ideal_for(
+    user_factory,
+    lesson_type_factory,
+    ideal_for,
+    expected,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="Conversation",
+        description=None,
+        display_label=None,
+        ideal_for=ideal_for,
+        recommended_pace=None,
+        lesson_count=1,
+        price=Decimal("100.00"),
+        is_one_time=False,
+        actor=admin,
+    )
+
+    assert package.ideal_for == expected
+
+
+@pytest.mark.parametrize(
+    ("recommended_pace", "expected"),
+    [
+        (None, None),
+        ("", None),
+        ("   ", None),
+        ("  4 weeks, flexible  ", "4 weeks, flexible"),
+    ],
+)
+def test_create_package_normalises_optional_recommended_pace(
+    user_factory,
+    lesson_type_factory,
+    recommended_pace,
+    expected,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    package = create_package(
+        lesson_type_id=lesson_type.id,
+        name="Conversation",
+        description=None,
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=recommended_pace,
+        lesson_count=1,
+        price=Decimal("100.00"),
+        is_one_time=False,
+        actor=admin,
+    )
+
+    assert package.recommended_pace == expected
 
 
 def test_create_package_rejects_duplicate_name(
@@ -160,8 +274,12 @@ def test_create_package_rejects_duplicate_name(
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -178,8 +296,12 @@ def test_create_package_rejects_inactive_lesson_type(
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -192,8 +314,12 @@ def test_create_package_rejects_missing_lesson_type(user_factory):
             lesson_type_id=999999,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -215,8 +341,12 @@ def test_create_package_rejects_invalid_name(
             lesson_type_id=lesson_type.id,
             name=name,
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -238,8 +368,12 @@ def test_create_package_rejects_invalid_lesson_count(
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=lesson_count,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -268,8 +402,39 @@ def test_create_package_rejects_invalid_price(
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=price,
+            is_one_time=False,
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    "is_one_time",
+    [0, 1, "True", "False"],
+)
+def test_create_package_rejects_invalid_is_one_time(
+    user_factory,
+    lesson_type_factory,
+    is_one_time,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    with pytest.raises(ValueError):
+        create_package(
+            lesson_type_id=lesson_type.id,
+            name="Conversation",
+            description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
+            lesson_count=1,
+            price=Decimal("100.00"),
+            is_one_time=is_one_time,
             actor=admin,
         )
 
@@ -286,8 +451,12 @@ def test_create_package_rejects_non_decimal_price(
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=100,
+            is_one_time=False,
             actor=admin,
         )
 
@@ -301,8 +470,12 @@ def test_create_package_rejects_non_admin(user_factory, lesson_type_factory):
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=student,
         )
 
@@ -315,8 +488,12 @@ def test_create_package_rejects_missing_actor(lesson_type_factory):
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=None,
         )
 
@@ -330,8 +507,12 @@ def test_create_package_requires_persisted_admin(lesson_type_factory):
             lesson_type_id=lesson_type.id,
             name="Conversation",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=1,
             price=Decimal("100.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -352,8 +533,12 @@ def test_update_package_updates_values_and_records_audit(
         lesson_type_id=package.lesson_type_id,
         name="  Advanced  ",
         description="  Advanced lessons.  ",
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=None,
         lesson_count=10,
         price=Decimal("750.00"),
+        is_one_time=False,
         actor=admin,
     )
 
@@ -404,8 +589,12 @@ def test_update_package_allows_changing_lesson_type_after_acquisition(
         lesson_type_id=new_lesson_type.id,
         name="Mathematics Starter",
         description=None,
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=None,
         lesson_count=10,
         price=Decimal("750.00"),
+        is_one_time=False,
         actor=admin,
     )
 
@@ -441,8 +630,12 @@ def test_update_package_allows_retaining_inactive_current_lesson_type(
         lesson_type_id=package.lesson_type_id,
         name="Updated package",
         description=None,
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=None,
         lesson_count=5,
         price=Decimal("500.00"),
+        is_one_time=False,
         actor=admin,
     )
 
@@ -465,8 +658,12 @@ def test_update_package_rejects_assigning_different_inactive_lesson_type(
             lesson_type_id=inactive_type.id,
             name="Updated package",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=5,
             price=Decimal("500.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -485,8 +682,12 @@ def test_update_package_rejects_duplicate_name(
             lesson_type_id=package.lesson_type_id,
             name="Advanced",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=5,
             price=Decimal("500.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -504,8 +705,12 @@ def test_update_package_rejects_unchanged_values(
             lesson_type_id=package.lesson_type_id,
             name=package.name,
             description=package.description,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=package.lesson_count,
             price=package.price,
+            is_one_time=False,
             actor=admin,
         )
 
@@ -519,8 +724,12 @@ def test_update_package_rejects_missing_package(user_factory):
             lesson_type_id=1,
             name="Updated package",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=5,
             price=Decimal("500.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -541,8 +750,12 @@ def test_update_package_rejects_invalid_package_id(
             lesson_type_id=1,
             name="Updated package",
             description=None,
+            display_label=None,
+            ideal_for=None,
+            recommended_pace=None,
             lesson_count=5,
             price=Decimal("500.00"),
+            is_one_time=False,
             actor=admin,
         )
 
@@ -652,8 +865,12 @@ def test_create_package_does_not_commit_caller_transaction(
         lesson_type_id=lesson_type.id,
         name="Transactional package",
         description=None,
+        display_label=None,
+        ideal_for=None,
+        recommended_pace=None,
         lesson_count=5,
         price=Decimal("500.00"),
+        is_one_time=False,
         actor=admin,
     )
     package_id = package.id

@@ -37,7 +37,8 @@ def reset_command(app, monkeypatch):
         arguments = ["reset_local_db"]
 
         if confirm:
-            arguments.append("--confirm")
+            arguments.append("--confirm-database")
+            arguments.append("tutor_tim_test")
 
         monkeypatch.setattr(
             sys,
