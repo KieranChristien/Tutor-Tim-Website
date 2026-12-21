@@ -150,12 +150,14 @@ def student_package_factory(db_session, user_factory, package_factory):
         *,
         student: User | None = None,
         package: Package | None = None,
+        package_name: str | None = None,
         credits_granted: int | None = None,
         credits_remaining: int | None = None,
         price_paid: Decimal | None = None,
         currency: str | None = None,
         status=None,
         acquisition_idempotency_key: str | None = None,
+        is_one_time: bool | None = None,
     ) -> StudentPackage:
         from web.models.package import StudentPackageStatus
 
@@ -178,7 +180,11 @@ def student_package_factory(db_session, user_factory, package_factory):
             student_id=student.id,
             package_id=package.id,
             lesson_type_id=package.lesson_type_id,
-            package_name=package.name,
+            package_name=(
+                package_name
+                if package_name is not None
+                else package.name
+            ),
             currency=currency or package.currency,
             price_paid=(
                 price_paid
@@ -189,7 +195,11 @@ def student_package_factory(db_session, user_factory, package_factory):
             credits_remaining=remaining,
             status=status or StudentPackageStatus.PENDING_PAYMENT,
             acquisition_idempotency_key=acquisition_idempotency_key,
-            is_one_time=package.is_one_time,
+            is_one_time=(
+                is_one_time
+                if is_one_time is not None
+                else package.is_one_time
+            ),
         )
 
         db_session.add(item)
@@ -414,6 +424,7 @@ def paid_purchase_factory(
     def make_paid_purchase(
         *,
         price: Decimal = Decimal("500.00"),
+        is_one_time: bool = False,
     ):
         from web.models.package import StudentPackageStatus
         from web.services.payment.processing import confirm_payment_success
@@ -421,7 +432,10 @@ def paid_purchase_factory(
         number = next(sequence)
 
         student = user_factory()
-        catalog_package = package_factory(price=price)
+        catalog_package = package_factory(
+            price=price,
+            is_one_time=is_one_time,
+        )
 
         student_package = student_package_factory(
             student=student,

@@ -17,7 +17,7 @@ from web.services.package.free import (
     FreePackageConflictError,
     FreePackageError,
     _free_package_grant_idempotency_key,
-    claim_free_package,
+    claim_free_package, OneTimeFreePackageAlreadyClaimedError,
 )
 
 
@@ -206,22 +206,42 @@ def test_free_package_claim_rejects_inactive_lesson_type(
 
 def test_free_claim_rejects_inactive_lesson_type(
     user_factory,
-    package_factory,
     lesson_type_factory,
+    package_factory,
 ):
     student = user_factory()
-    inactive_type = lesson_type_factory(is_active=False)
+
+    inactive_type = lesson_type_factory(
+        is_active=False,
+    )
+
     package = package_factory(
         lesson_type=inactive_type,
+        is_active=True,
         price=Decimal("0.00"),
     )
 
-    with pytest.raises(FreePackageError, match="lesson type"):
+    with pytest.raises(
+            FreePackageError,
+            match="lesson type",
+    ):
         claim_free_package(
             student_id=student.id,
             package_id=package.id,
             idempotency_key="inactive-lesson-type",
         )
+
+    assert db.session.scalar(
+        select(func.count()).select_from(StudentPackage),
+    ) == 0
+
+    assert db.session.scalar(
+        select(func.count()).select_from(CreditTransaction),
+    ) == 0
+
+    assert db.session.scalar(
+        select(func.count()).select_from(OutboxEvent),
+    ) == 0
 
 
 def test_free_claim_rejects_missing_package(user_factory):
@@ -248,9 +268,11 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
 
     package = package_factory(
         lesson_type=original_type,
+        name="Original Free Package",
         lesson_count=4,
         price=Decimal("0.00"),
         currency=BASE_CURRENCY,
+        is_one_time=True,
     )
 
     original_claim = claim_free_package(
@@ -260,9 +282,12 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
     )
 
     # Simulate an administrator changing the catalogue package.
+    package.name = "Updated Free Package"
     package.lesson_type_id = replacement_type.id
     package.lesson_count = 8
     package.currency = BASE_CURRENCY
+    package.is_one_time = False
+
     db.session.flush()
 
     new_claim = claim_free_package(
@@ -274,13 +299,111 @@ def test_free_claim_preserves_existing_package_snapshot_after_catalogue_change(
     db.session.refresh(original_claim)
 
     # The original acquisition retains its original snapshot.
+    assert original_claim.package_name == "Original Free Package"
+    assert original_claim.is_one_time is True
     assert original_claim.lesson_type_id == original_type.id
     assert original_claim.credits_granted == 4
     assert original_claim.price_paid == Decimal("0.00")
-    assert original_claim.currency == BASE_CURRENCY
+    assert original_claim.acquired_at is not None
 
     # A subsequent acquisition uses the current package configuration.
+    assert new_claim.package_name == "Updated Free Package"
+    assert new_claim.is_one_time is False
     assert new_claim.lesson_type_id == replacement_type.id
     assert new_claim.credits_granted == 8
     assert new_claim.price_paid == Decimal("0.00")
-    assert new_claim.currency == BASE_CURRENCY
+    assert new_claim.acquired_at is not None
+
+
+def test_one_time_free_package_cannot_be_claimed_twice(
+    user_factory,
+    package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        price=Decimal("0.00"),
+        is_one_time=True,
+    )
+
+    first = claim_free_package(
+        student_id=student.id,
+        package_id=package.id,
+        idempotency_key="one-time-free-claim-1",
+    )
+
+    with pytest.raises(OneTimeFreePackageAlreadyClaimedError):
+        claim_free_package(
+            student_id=student.id,
+            package_id=package.id,
+            idempotency_key="one-time-free-claim-2",
+        )
+
+    assert db.session.scalar(
+        select(func.count()).select_from(StudentPackage),
+    ) == 1
+
+    assert db.session.scalar(
+        select(func.count()).select_from(CreditTransaction),
+    ) == 1
+
+    assert db.session.scalar(
+        select(func.count()).select_from(OutboxEvent),
+    ) == 1
+
+    assert first.status == StudentPackageStatus.ACTIVE
+
+
+def test_refunded_one_time_free_package_can_be_claimed_again(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        price=Decimal("0.00"),
+        is_one_time=True,
+    )
+
+    previous_claim = student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.REFUNDED,
+    )
+
+    new_claim = claim_free_package(
+        student_id=student.id,
+        package_id=package.id,
+        idempotency_key="free-claim-after-refund",
+    )
+
+    assert new_claim.id != previous_claim.id
+    assert new_claim.status == StudentPackageStatus.ACTIVE
+    assert new_claim.credits_remaining == package.lesson_count
+
+
+def test_recurring_free_package_can_be_claimed_multiple_times(
+    user_factory,
+    package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        price=Decimal("0.00"),
+        is_one_time=False,
+    )
+
+    first = claim_free_package(
+        student_id=student.id,
+        package_id=package.id,
+        idempotency_key="recurring-free-1",
+    )
+
+    second = claim_free_package(
+        student_id=student.id,
+        package_id=package.id,
+        idempotency_key="recurring-free-2",
+    )
+
+    assert first.id != second.id

@@ -246,7 +246,7 @@ status_form=None
 
         {% if package.ideal_for %}
         <div>
-            <dt>Ideal for</dt>
+            <dt>Target</dt>
             <dd>{{ package.ideal_for }}</dd>
         </div>
         {% endif %}
@@ -254,7 +254,7 @@ status_form=None
         {% if admin_view and package.is_one_time %}
         <div>
             <dt>Purchase rule</dt>
-            <dd>One active acquisition per student</dd>
+            <dd>Single use</dd>
         </div>
         {% endif %}
 

@@ -66,7 +66,9 @@ def test_paid_package_purchase_then_confirm_grants_credits(
 
 @pytest.mark.integration
 def test_full_refund_removes_unused_credits_after_payment_refund(paid_purchase_factory):
-    _, _, student_package, payment = paid_purchase_factory()
+    _, catalog_package, student_package, payment = paid_purchase_factory(
+        is_one_time=True,
+    )
     record_successful_payment_refund(
         payment_id=payment.id,
         amount=payment.amount,
@@ -95,3 +97,18 @@ def test_full_refund_removes_unused_credits_after_payment_refund(paid_purchase_f
         student_package.credits_granted,
         -student_package.credits_granted,
     ]
+
+    new_acquisition, new_payment = create_package_purchase(
+        student_id=student_package.student_id,
+        package_id=catalog_package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="integration-purchase-after-refund",
+    )
+
+    assert new_acquisition.id != student_package.id
+    assert new_acquisition.status == StudentPackageStatus.PENDING_PAYMENT
+    assert new_acquisition.is_one_time is True
+
+    assert new_payment.id is not None
+    assert new_payment.status == PaymentStatus.PENDING

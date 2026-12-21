@@ -13,7 +13,7 @@ from web.services.package.purchase import (
     PackagePurchaseConflictError,
     PackagePurchaseError,
     PackageUnavailableError,
-    create_package_purchase,
+    create_package_purchase, OneTimePackageAlreadyPurchasedError,
 )
 
 
@@ -179,23 +179,22 @@ def test_purchase_rejects_inactive_lesson_type(
     lesson_type_factory,
     package_factory,
 ):
-    from web.services.package.purchase import (
-        PackageUnavailableError,
-    )
-
     student = user_factory()
 
-    lesson_type = lesson_type_factory(
+    inactive_type = lesson_type_factory(
         is_active=False,
     )
 
     package = package_factory(
-        lesson_type=lesson_type,
+        lesson_type=inactive_type,
         is_active=True,
         price=Decimal("350.00"),
     )
 
-    with pytest.raises(PackageUnavailableError):
+    with pytest.raises(
+            PackageUnavailableError,
+            match="lesson type",
+    ):
         create_package_purchase(
             student_id=student.id,
             package_id=package.id,
@@ -211,25 +210,6 @@ def test_purchase_rejects_inactive_lesson_type(
     assert db.session.scalar(
         select(func.count()).select_from(Payment),
     ) == 0
-
-
-def test_purchase_rejects_inactive_lesson_type(
-    user_factory,
-    package_factory,
-    lesson_type_factory,
-):
-    student = user_factory()
-    inactive_type = lesson_type_factory(is_active=False)
-    package = package_factory(lesson_type=inactive_type)
-
-    with pytest.raises(PackageUnavailableError, match="lesson type"):
-        create_package_purchase(
-            student_id=student.id,
-            package_id=package.id,
-            provider="payfast",
-            method="hosted_checkout",
-            idempotency_key="inactive-lesson-type",
-        )
 
 
 def test_purchase_rejects_missing_package(user_factory):
@@ -286,9 +266,11 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
 
     package = package_factory(
         lesson_type=original_type,
+        name="Original English Package",
         lesson_count=6,
         price=Decimal("350.00"),
         currency=BASE_CURRENCY,
+        is_one_time=True,
     )
 
     original_student_package, original_payment = create_package_purchase(
@@ -300,10 +282,13 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
     )
 
     # Simulate an administrator changing the catalogue package.
+    package.name = "Updated Mathematics Package"
     package.lesson_type_id = replacement_type.id
     package.lesson_count = 10
     package.price = Decimal("700.00")
     package.currency = BASE_CURRENCY
+    package.is_one_time = False
+
     db.session.flush()
 
     new_student_package, new_payment = create_package_purchase(
@@ -318,19 +303,125 @@ def test_purchase_preserves_existing_package_snapshot_after_catalogue_change(
     db.session.refresh(original_payment)
 
     # The original acquisition and payment remain unchanged.
+    assert original_student_package.package_name == "Original English Package"
+    assert original_student_package.is_one_time is True
     assert original_student_package.lesson_type_id == original_type.id
     assert original_student_package.credits_granted == 6
     assert original_student_package.price_paid == Decimal("350.00")
     assert original_student_package.currency == BASE_CURRENCY
+    assert original_student_package.acquired_at is not None
 
     assert original_payment.amount == Decimal("350.00")
     assert original_payment.currency == BASE_CURRENCY
 
     # A subsequent purchase uses the current catalogue configuration.
+    assert new_student_package.package_name == "Updated Mathematics Package"
+    assert new_student_package.is_one_time is False
     assert new_student_package.lesson_type_id == replacement_type.id
     assert new_student_package.credits_granted == 10
     assert new_student_package.price_paid == Decimal("700.00")
     assert new_student_package.currency == BASE_CURRENCY
+    assert new_student_package.acquired_at is not None
 
     assert new_payment.amount == Decimal("700.00")
     assert new_payment.currency == BASE_CURRENCY
+
+
+def test_one_time_package_cannot_be_purchased_twice(
+    user_factory,
+    package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=True,
+        price=Decimal("350.00"),
+    )
+
+    first, first_payment = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="one-time-purchase-1",
+    )
+
+    with pytest.raises(OneTimePackageAlreadyPurchasedError):
+        create_package_purchase(
+            student_id=student.id,
+            package_id=package.id,
+            provider="payfast",
+            method="hosted_checkout",
+            idempotency_key="one-time-purchase-2",
+        )
+
+    assert db.session.scalar(
+        select(func.count()).select_from(StudentPackage),
+    ) == 1
+
+    assert db.session.scalar(
+        select(func.count()).select_from(Payment),
+    ) == 1
+
+    assert first.status == StudentPackageStatus.PENDING_PAYMENT
+    assert first_payment.status == PaymentStatus.PENDING
+
+
+def test_refunded_one_time_package_can_be_purchased_again(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=True,
+        price=Decimal("350.00"),
+    )
+
+    previous_acquisition = student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.REFUNDED,
+    )
+
+    new_acquisition, payment = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="purchase-after-refund",
+    )
+
+    assert new_acquisition.id != previous_acquisition.id
+    assert new_acquisition.status == StudentPackageStatus.PENDING_PAYMENT
+    assert payment.status == PaymentStatus.PENDING
+
+
+def test_recurring_package_can_be_purchased_multiple_times(
+    user_factory,
+    package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=False,
+    )
+
+    first, _ = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="recurring-purchase-1",
+    )
+
+    second, _ = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="recurring-purchase-2",
+    )
+
+    assert first.id != second.id

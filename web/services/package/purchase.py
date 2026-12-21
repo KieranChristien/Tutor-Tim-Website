@@ -38,6 +38,10 @@ class PackageConcurrencyError(PackagePurchaseError):
     """Raised when the package changed while a purchase operation was running."""
 
 
+class OneTimePackageAlreadyPurchasedError(PackagePurchaseError):
+    """Raised when a student already owns a non-refunded one-time package."""
+
+
 def create_package_purchase(
     *,
     student_id: int,
@@ -222,6 +226,21 @@ def create_package_purchase(
         raise PackageUnavailableError(
             "The package has an invalid currency configuration.",
         )
+
+    if package.is_one_time:
+        existing_acquisition = db.session.scalar(
+            select(StudentPackage.id).where(
+                StudentPackage.student_id == student.id,
+                StudentPackage.package_id == package.id,
+                StudentPackage.is_one_time.is_(True),
+                StudentPackage.status != StudentPackageStatus.REFUNDED,
+            ).limit(1),
+        )
+
+        if existing_acquisition is not None:
+            raise OneTimePackageAlreadyPurchasedError(
+                "This one-time package has already been purchased.",
+            )
 
     # Create the package acquisition in a pending state. Credits are not
     # granted until a verified successful payment is processed.

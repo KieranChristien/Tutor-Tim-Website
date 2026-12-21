@@ -521,6 +521,44 @@ def test_create_package_requires_persisted_admin(lesson_type_factory):
         )
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("display_label", "x" * 81),
+        ("ideal_for", "x" * 201),
+        ("recommended_pace", "x" * 101),
+    ],
+)
+def test_create_package_rejects_oversized_metadata(
+    user_factory,
+    lesson_type_factory,
+    field,
+    invalid_value,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    values = {
+        "lesson_type_id": lesson_type.id,
+        "name": "Metadata test package",
+        "description": None,
+        "display_label": None,
+        "ideal_for": None,
+        "recommended_pace": None,
+        "lesson_count": 5,
+        "price": Decimal("500.00"),
+        "is_one_time": False,
+    }
+
+    values[field] = invalid_value
+
+    with pytest.raises(ValueError):
+        create_package(
+            **values,
+            actor=admin,
+        )
+
+
 # ==================================================
 # UPDATING
 # ==================================================
@@ -774,6 +812,83 @@ def test_update_package_rejects_invalid_package_id(
             is_one_time=False,
             actor=admin,
         )
+
+
+@pytest.mark.parametrize(
+    "is_one_time",
+    [0, 1, "true", "false"],
+)
+def test_update_package_rejects_non_boolean_one_time_value(
+    user_factory,
+    package_factory,
+    is_one_time,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+
+    with pytest.raises(ValueError):
+        update_package(
+            package.id,
+            lesson_type_id=package.lesson_type_id,
+            name="Updated package",
+            description=package.description,
+            display_label=package.display_label,
+            ideal_for=package.ideal_for,
+            recommended_pace=package.recommended_pace,
+            lesson_count=package.lesson_count,
+            price=package.price,
+            is_one_time=is_one_time,
+            actor=admin,
+        )
+
+
+@pytest.mark.parametrize(
+    ("field", "new_value"),
+    [
+        ("display_label", "FEATURED"),
+        ("ideal_for", "Advanced learners"),
+        ("recommended_pace", "Six weeks, flexible"),
+        ("is_one_time", True),
+    ],
+)
+def test_update_package_recognises_individual_new_field_changes(
+    user_factory,
+    package_factory,
+    field,
+    new_value,
+):
+    admin = _make_admin(user_factory)
+    package = package_factory()
+
+    values = {
+        "lesson_type_id": package.lesson_type_id,
+        "name": package.name,
+        "description": package.description,
+        "display_label": package.display_label,
+        "ideal_for": package.ideal_for,
+        "recommended_pace": package.recommended_pace,
+        "lesson_count": package.lesson_count,
+        "price": package.price,
+        "is_one_time": package.is_one_time,
+    }
+
+    values[field] = new_value
+
+    updated = update_package(
+        package.id,
+        **values,
+        actor=admin,
+    )
+
+    assert getattr(updated, field) == new_value
+
+    audit = _get_package_audit(
+        "package.updated",
+        package,
+    )
+
+    assert audit is not None
+    assert audit.old_values[field] != audit.new_values[field]
 
 
 # ==================================================

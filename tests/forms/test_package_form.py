@@ -1,3 +1,4 @@
+import pytest
 from werkzeug.datastructures import MultiDict
 
 from web.forms.admin import PackageForm
@@ -89,3 +90,76 @@ def test_package_form_rejects_a_different_inactive_lesson_type(
 
     assert not form.validate()
     assert form.lesson_type_id.errors
+
+
+def test_package_form_accepts_empty_optional_metadata(
+    lesson_type_factory,
+):
+    lesson_type = lesson_type_factory()
+
+    data = _package_form_data(lesson_type.id)
+
+    data["display_label"] = ""
+    data["ideal_for"] = ""
+    data["recommended_pace"] = ""
+
+    form = PackageForm(
+        formdata=data,
+    )
+
+    assert form.validate(), form.errors
+
+
+def test_package_form_defaults_one_time_to_false(
+    lesson_type_factory,
+):
+    lesson_type = lesson_type_factory()
+
+    form = PackageForm(
+        formdata=_package_form_data(lesson_type.id),
+    )
+
+    assert form.validate(), form.errors
+    assert form.is_one_time.data is False
+
+
+def test_package_form_accepts_one_time_checkbox(
+    lesson_type_factory,
+):
+    lesson_type = lesson_type_factory()
+
+    data = _package_form_data(lesson_type.id)
+    data["is_one_time"] = "y"
+
+    form = PackageForm(
+        formdata=data,
+    )
+
+    assert form.validate(), form.errors
+    assert form.is_one_time.data is True
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("display_label", "x" * 81),
+        ("ideal_for", "x" * 201),
+        ("recommended_pace", "x" * 101),
+    ],
+)
+def test_package_form_rejects_oversized_metadata(
+    lesson_type_factory,
+    field,
+    invalid_value,
+):
+    lesson_type = lesson_type_factory()
+
+    data = _package_form_data(lesson_type.id)
+    data[field] = invalid_value
+
+    form = PackageForm(
+        formdata=data,
+    )
+
+    assert not form.validate()
+    assert field in form.errors

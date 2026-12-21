@@ -877,3 +877,63 @@ def test_package_update_rolls_back_after_database_integrity_error(
             AuditLog.entity_id == str(package_id),
         ),
     ) is None
+
+
+def test_admin_can_create_one_time_package(
+    client,
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+    lesson_type = lesson_type_factory()
+
+    login_as(client, admin)
+
+    data = _package_data(lesson_type)
+    data["is_one_time"] = "y"
+
+    response = client.post(
+        "/admin/packages/new",
+        data=data,
+    )
+
+    assert response.status_code == 303
+
+    package = db.session.scalar(
+        select(Package).where(
+            Package.name == "English Starter",
+        ),
+    )
+
+    assert package is not None
+    assert package.is_one_time is True
+
+
+def test_admin_can_change_one_time_package_back_to_recurring(
+    client,
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+
+    package = package_factory(
+        is_one_time=True,
+    )
+
+    login_as(client, admin)
+
+    data = _package_data(package.lesson_type)
+    data["name"] = "Updated recurring package"
+
+    # Deliberately omit is_one_time.
+    response = client.post(
+        f"/admin/packages/{package.id}/edit",
+        data=data,
+    )
+
+    assert response.status_code == 303
+
+    db.session.refresh(package)
+
+    assert package.name == "Updated recurring package"
+    assert package.is_one_time is False

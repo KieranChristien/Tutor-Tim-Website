@@ -14,13 +14,18 @@ from web.models.notification import (
     NotificationStatus,
 )
 from web.models.outbox import OutboxStatus
-from web.models.package import StudentPackageStatus
+from web.models.package import (
+    StudentPackageStatus,
+    CreditTransaction,
+    CreditTransactionSource, CreditTransactionType,
+)
 from web.models.payment import (
     PaymentRefund,
     PaymentRefundStatus,
     PaymentStatus,
 )
 from web.models.review import Review, ReviewModerationStatus
+from web.models.user import UserRole
 
 
 def test_user_name_must_not_be_blank(user_factory):
@@ -55,6 +60,113 @@ def test_package_lesson_count_must_be_positive(package_factory):
     db.session.rollback()
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("display_label", " "),
+        ("display_label", "starter"),
+        ("ideal_for", " "),
+        ("recommended_pace", " "),
+    ],
+)
+def test_package_display_metadata_constraints(
+    package_factory,
+    field,
+    invalid_value,
+):
+    package = package_factory()
+
+    setattr(
+        package,
+        field,
+        invalid_value,
+    )
+
+    with pytest.raises(IntegrityError):
+        db.session.flush()
+
+    db.session.rollback()
+
+
+def test_student_can_only_acquire_one_non_refunded_one_time_package(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=True,
+    )
+
+    student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.PENDING_PAYMENT,
+    )
+
+    with pytest.raises(IntegrityError):
+        student_package_factory(
+            student=student,
+            package=package,
+            status=StudentPackageStatus.PENDING_PAYMENT,
+        )
+
+    db.session.rollback()
+
+
+def test_refunded_one_time_package_can_be_acquired_again(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=True,
+    )
+
+    previous_acquisition = student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.REFUNDED,
+    )
+
+    new_acquisition = student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.PENDING_PAYMENT,
+    )
+
+    assert previous_acquisition.id != new_acquisition.id
+    assert previous_acquisition.status == StudentPackageStatus.REFUNDED
+    assert new_acquisition.status == StudentPackageStatus.PENDING_PAYMENT
+
+
+def test_recurring_package_allows_multiple_acquisitions(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=False,
+    )
+
+    first = student_package_factory(
+        student=student,
+        package=package,
+    )
+
+    second = student_package_factory(
+        student=student,
+        package=package,
+    )
+
+    assert first.id != second.id
+
+
 def test_student_package_balance_must_not_exceed_granted(student_package_factory):
     package = student_package_factory(
         status=StudentPackageStatus.ACTIVE, credits_granted=3, credits_remaining=3,
@@ -74,6 +186,92 @@ def test_student_package_active_status_requires_positive_balance(
     package.credits_remaining = 0
     with pytest.raises(IntegrityError):
         db.session.flush()
+    db.session.rollback()
+
+
+def test_student_package_name_must_not_be_blank(
+    student_package_factory,
+):
+    with pytest.raises(IntegrityError):
+        student_package_factory(
+            package_name=" ",
+        )
+
+    db.session.rollback()
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value"),
+    [
+        ("amount", 0),
+        ("description", " "),
+        ("idempotency_key", " "),
+    ],
+)
+def test_credit_transaction_rejects_invalid_required_values(
+    user_factory,
+    student_package_factory,
+    field,
+    invalid_value,
+):
+    admin = user_factory(
+        role=UserRole.ADMIN,
+    )
+
+    student_package = student_package_factory(
+        status=StudentPackageStatus.ACTIVE,
+        credits_granted=5,
+        credits_remaining=5,
+    )
+
+    transaction = CreditTransaction(
+        student_package_id=student_package.id,
+        created_by_id=admin.id,
+        idempotency_key="valid-manual-transaction",
+        amount=1,
+        source=CreditTransactionSource.ADMIN,
+        transaction_type=CreditTransactionType.MANUAL,
+        description="Manual credit adjustment",
+    )
+
+    setattr(
+        transaction,
+        field,
+        invalid_value,
+    )
+
+    db.session.add(transaction)
+
+    with pytest.raises(IntegrityError):
+        db.session.flush()
+
+    db.session.rollback()
+
+
+def test_manual_credit_transaction_requires_admin_source(
+    student_package_factory,
+):
+    student_package = student_package_factory(
+        status=StudentPackageStatus.ACTIVE,
+        credits_granted=5,
+        credits_remaining=5,
+    )
+
+    transaction = CreditTransaction(
+        student_package_id=student_package.id,
+        created_by_id=None,
+        idempotency_key="invalid-manual-source",
+        amount=1,
+        source=CreditTransactionSource.SYSTEM,
+        transaction_type=CreditTransactionType.MANUAL,
+        description="Manual credit adjustment",
+    )
+
+    db.session.add(transaction)
+
+    with pytest.raises(IntegrityError):
+        db.session.flush()
+
     db.session.rollback()
 
 

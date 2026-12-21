@@ -36,6 +36,10 @@ class FreePackageConcurrencyError(FreePackageError):
     """Raised when the package changed while a claim operation was running."""
 
 
+class OneTimeFreePackageAlreadyClaimedError(FreePackageError):
+    """Raised when a student has already claimed a one-time free package."""
+
+
 def _free_package_grant_idempotency_key(
     acquisition_idempotency_key: str,
 ) -> str:
@@ -197,6 +201,21 @@ def claim_free_package(
         raise FreePackageUnavailableError(
             "The free package must grant at least one credit.",
         )
+
+    if package.is_one_time:
+        existing_acquisition = db.session.scalar(
+            select(StudentPackage.id).where(
+                StudentPackage.student_id == student.id,
+                StudentPackage.package_id == package.id,
+                StudentPackage.is_one_time.is_(True),
+                StudentPackage.status != StudentPackageStatus.REFUNDED,
+            ).limit(1),
+        )
+
+        if existing_acquisition is not None:
+            raise OneTimeFreePackageAlreadyClaimedError(
+                "This one-time package has already been claimed.",
+            )
 
     student_package = StudentPackage(
         student_id=student.id,
