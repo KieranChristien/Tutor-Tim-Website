@@ -3,7 +3,7 @@ import secrets
 
 from sqlalchemy.exc import IntegrityError
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.user import User
 from web.security.passwords import verify_password_hash, hash_password
 from web.services.database import get_constraint_name

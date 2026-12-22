@@ -3,7 +3,7 @@ from datetime import timedelta
 from tests.support.authentication import login, login_as
 from tests.support.users import TEST_PASSWORD, make_verified_user
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.notification import AuthNotificationTemplate, Notification

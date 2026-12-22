@@ -2,7 +2,9 @@ from flask import Flask
 from flask_bootstrap import Bootstrap5
 
 from web.config import load_config
-from web.extensions import csrf, db, limiter, login_manager, migrate
+from web.config.extensions import csrf, db, limiter, login_manager, migrate
+from web.config.logging import configure_logging
+from web.config.request_hooks import register_request_hooks
 from web.services.currency import format_money
 
 
@@ -13,16 +15,16 @@ from web.services.currency import format_money
 def create_app() -> Flask:
     app = Flask(__name__)
 
-    # --------------------------------------------------
-    # Application configuration
-    # --------------------------------------------------
-
+    # Configuration
     app.config.from_mapping(load_config())
 
-    # --------------------------------------------------
-    # Extensions
-    # --------------------------------------------------
+    # Logging
+    configure_logging(app)
 
+    # HTTP request and response hooks
+    register_request_hooks(app)
+
+    # Extensions
     Bootstrap5(app)
 
     db.init_app(app)
@@ -40,59 +42,20 @@ def create_app() -> Flask:
     login_manager.needs_refresh_message_category = "warning"
     login_manager.session_protection = "strong"
 
+    # Import models before registering database-dependent components.
     import web.models  # noqa: F401
 
-    # --------------------------------------------------
-    # Register blueprints
-    # --------------------------------------------------
-
+    # Blueprints
     from web.routes import register_blueprints
 
     register_blueprints(app)
 
-    # --------------------------------------------------
-    # Register template filters
-    # --------------------------------------------------
+    # Template filters
+    app.add_template_filter(format_money, "money")
 
-    app.add_template_filter(
-        format_money,
-        "money",
-    )
-
-    # --------------------------------------------------
-    # Register error handlers
-    # --------------------------------------------------
-
-    from web.error_handlers import register_error_handlers
+    # Error handlers
+    from web.config.error_handlers import register_error_handlers
 
     register_error_handlers(app)
-
-    # --------------------------------------------------
-    # Global security response headers
-    # --------------------------------------------------
-
-    @app.after_request
-    def add_security_headers(response):
-        response.headers.setdefault(
-            "X-Content-Type-Options",
-            "nosniff",
-        )
-
-        response.headers.setdefault(
-            "X-Frame-Options",
-            "DENY",
-        )
-
-        response.headers.setdefault(
-            "Referrer-Policy",
-            "strict-origin-when-cross-origin",
-        )
-
-        response.headers.setdefault(
-            "Permissions-Policy",
-            "camera=(), microphone=(), geolocation=()",
-        )
-
-        return response
 
     return app

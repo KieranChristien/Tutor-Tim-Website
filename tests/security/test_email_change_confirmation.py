@@ -6,7 +6,7 @@ import pytest
 from tests.support.authentication import login_as
 from tests.support.users import make_verified_user
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.services.auth.tokens import issue_auth_token

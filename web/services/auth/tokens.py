@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select, update
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.user import User
 

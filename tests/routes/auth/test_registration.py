@@ -4,7 +4,7 @@ import hashlib
 
 from cryptography.fernet import Fernet
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.audit_log import AuditLog
 from web.models.auth import AuthToken, AuthTokenPurpose
 from web.models.notification import (

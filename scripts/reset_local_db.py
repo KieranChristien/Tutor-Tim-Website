@@ -7,7 +7,7 @@ from sqlalchemy import inspect
 from sqlalchemy.engine import make_url
 
 from web import create_app
-from web.extensions import db
+from web.config.extensions import db
 
 LOCAL_DATABASE_HOSTS = {
     "localhost",

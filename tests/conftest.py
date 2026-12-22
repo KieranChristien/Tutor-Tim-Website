@@ -18,11 +18,11 @@ from flask_login import login_user
 from sqlalchemy.engine import make_url
 
 from web import create_app
-from web.decorators import (
+from web.config.decorators import (
     self_or_user_role_required,
     user_role_required,
 )
-from web.extensions import db, limiter, login_manager
+from web.config.extensions import db, limiter, login_manager
 from web.models.user import User, UserRole
 from web.security.passwords import password_hash_fingerprint
 

@@ -16,7 +16,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from web import db, limiter
-from web.decorators import sensitive_token_response_headers, user_role_required
+from web.config.decorators import sensitive_token_response_headers, user_role_required
 from web.forms.admin import (
     AdminStudentSearchForm,
     LessonTypeForm,
@@ -154,23 +154,44 @@ def account():
             "timezone": form.timezone.data,
         }
 
-        if old_values != new_values:
+        changed_fields = [
+            field
+            for field, old_value in old_values.items()
+            if old_value != new_values[field]
+        ]
 
-            current_user.name = form.name.data
-            current_user.timezone = form.timezone.data
-
-            record_user_audit_event(
-                actor=current_user,
-                action="administrator.profile_updated",
-                entity_type="user",
-                entity_id=current_user.id,
-                old_values=old_values,
-                new_values=new_values,
+        if not changed_fields:
+            return redirect(
+                url_for("admin.account"),
+                code=303,
             )
+
+        current_user.name = form.name.data
+        current_user.timezone = form.timezone.data
+
+        record_user_audit_event(
+            actor=current_user,
+            action="administrator.profile_updated",
+            entity_type="user",
+            entity_id=current_user.id,
+            old_values=old_values,
+            new_values=new_values,
+        )
 
         if commit_session(
                 success_message="Administrator account updated.",
+                debug_message=(
+                        "Failed to commit successful administrator account update and "
+                        "audit event."
+                ),
         ):
+            current_app.logger.info(
+                "Administrator account update successful. user_id=%s, "
+                "changed_fields=%s",
+                current_user.id,
+                ",".join(changed_fields),
+            )
+
             return redirect(
                 url_for("admin.account"),
                 code=303,
@@ -412,8 +433,17 @@ def _change_student_status(
             ),
             code=303,
         )
-    except StudentStatusError:
+    except StudentStatusError as error:
         db.session.rollback()
+
+        current_app.logger.warning(
+            "Student status change rejected. student_id=%s "
+            "actor_user_id=%s requested_is_active=%s error_type=%s",
+            student_id,
+            current_user.id,
+            is_active,
+            type(error).__name__,
+        )
 
         flash(
             "Unable to update the student's account status. Please try again.",
@@ -428,13 +458,24 @@ def _change_student_status(
             code=303,
         )
 
-    commit_session(
-        success_message=(
-            "Student account activated."
-            if is_active
-            else "Student account deactivated."
-        ),
-    )
+    if commit_session(
+            success_message=(
+                    "Student account activated."
+                    if is_active
+                    else "Student account deactivated."
+            ),
+            debug_message=(
+                    "Failed to commit successful student account activation."
+                    if is_active
+                    else "Failed to commit successful student account deactivation."
+            ),
+    ):
+        current_app.logger.info(
+            "Student account %s successfully. student_id=%s actor_user_id=%s",
+            "activated" if is_active else "deactivated",
+            student_id,
+            current_user.id,
+        )
 
     return redirect(
         url_for(
@@ -556,7 +597,7 @@ def create_lesson_type():
         )
 
     try:
-        create_lesson_type_record(
+        lesson_type = create_lesson_type_record(
             name=form.name.data,
             description=form.description.data,
             duration_minutes=form.duration_minutes.data,
@@ -622,11 +663,18 @@ def create_lesson_type():
 
     if not commit_session(
             success_message="Lesson type created successfully.",
+            debug_message="Failed to commit successfully created lesson type.",
     ):
         return _render_lesson_type_form(
             form,
             status_code=500,
         )
+
+    current_app.logger.info(
+        "Lesson type creation successful. lesson_type_id=%s, actor_user_id=%s",
+        lesson_type.id,
+        current_user.id,
+    )
 
     return redirect(
         url_for("admin.lesson_types"),
@@ -774,12 +822,19 @@ def update_lesson_type(lesson_type_id: int):
 
     if not commit_session(
             success_message="Lesson type updated successfully.",
+            debug_message="Failed to commit successfully updated lesson type.",
     ):
         return _render_lesson_type_form(
             form,
             lesson_type=lesson_type,
             status_code=500,
         )
+
+    current_app.logger.info(
+        "Lesson type update successful. lesson_type_id=%s, actor_user_id=%s",
+        lesson_type.id,
+        current_user.id,
+    )
 
     return redirect(
         url_for("admin.lesson_types"),
@@ -824,13 +879,24 @@ def _change_lesson_type_status(
             code=303,
         )
 
-    commit_session(
-        success_message=(
-            "Lesson type activated."
-            if is_active
-            else "Lesson type deactivated."
-        ),
-    )
+    if commit_session(
+            success_message=(
+                    "Lesson type activated."
+                    if is_active
+                    else "Lesson type deactivated."
+            ),
+            debug_message=(
+                    "Failed to commit successful lesson type activation."
+                    if is_active
+                    else "Failed to commit successful lesson type deactivation."
+            ),
+    ):
+        current_app.logger.info(
+            "Lesson type %s successful. lesson_type_id=%s, actor_user_id=%s",
+            "activation" if is_active else "deactivation",
+            lesson_type_id,
+            current_user.id,
+        )
 
     return redirect(
         url_for("admin.lesson_types"),
@@ -947,7 +1013,7 @@ def create_package():
         )
 
     try:
-        create_package_record(
+        package = create_package_record(
             lesson_type_id=form.lesson_type_id.data,
             name=form.name.data,
             description=form.description.data,
@@ -1028,11 +1094,18 @@ def create_package():
 
     if not commit_session(
             success_message="Package created successfully.",
+            debug_message="Failed to commit successfully created package.",
     ):
         return _render_package_form(
             form,
             status_code=500,
         )
+
+    current_app.logger.info(
+        "Package creation successful. package_id=%s, actor_user_id=%s",
+        package.id,
+        current_user.id,
+    )
 
     return redirect(
         url_for("admin.packages"),
@@ -1214,12 +1287,19 @@ def update_package(package_id: int):
 
     if not commit_session(
             success_message="Package updated successfully.",
+            debug_message="Failed to commit successfully updated package.",
     ):
         return _render_package_form(
             form,
             package=package,
             status_code=500,
         )
+
+    current_app.logger.info(
+        "Package update successful. package_id=%s, actor_user_id=%s",
+        package.id,
+        current_user.id,
+    )
 
     return redirect(
         url_for("admin.packages"),
@@ -1290,13 +1370,24 @@ def _change_package_status(
             code=303,
         )
 
-    commit_session(
-        success_message=(
-            "Package activated."
-            if is_active
-            else "Package deactivated."
-        ),
-    )
+    if commit_session(
+            success_message=(
+                    "Package activated."
+                    if is_active
+                    else "Package deactivated."
+            ),
+            debug_message=(
+                    "Failed to commit successful package activation."
+                    if is_active
+                    else "Failed to commit successful package deactivation."
+            ),
+    ):
+        current_app.logger.info(
+            "Package %s successful. package_id=%s, actor_user_id=%s",
+            "activation" if is_active else "deactivation",
+            package_id,
+            current_user.id,
+        )
 
     return redirect(
         url_for("admin.packages"),

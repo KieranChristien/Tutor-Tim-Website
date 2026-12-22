@@ -7,7 +7,7 @@ from cryptography.fernet import Fernet
 
 from flask import current_app
 
-from web.extensions import db
+from web.config.extensions import db
 from web.models.notification import (
     AuthNotificationTemplate,
     Notification,

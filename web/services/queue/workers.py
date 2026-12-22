@@ -171,7 +171,13 @@ def _run_batch(
 
         except Exception:
             db.session.rollback()
-            logger.exception("Could not claim %s.", queue_name)
+
+            logger.exception(
+                "Could not claim queue item. queue_name=%s worker_id=%s",
+                queue_name,
+                worker_id,
+            )
+
             counts["failed"] += 1
             break
 
@@ -192,7 +198,7 @@ def _run_batch(
                 lambda: process_one(item, token),
                 renew=lambda: renew_one(item_id, token),
                 lease_seconds=lease_seconds,
-                description=f"{queue_name}-{item_id}",
+                description=f"{queue_name}-{item_id}-worker-{worker_id}",
             )
 
             # The heartbeat has stopped and joined before this runs.
@@ -201,37 +207,58 @@ def _run_batch(
             db.session.commit()
             counts[processed_key] += 1
 
-        except Exception as exc:
+        except Exception as processing_error:
             db.session.rollback()
+
+            retry_scheduled: bool | None = None
 
             try:
                 will_retry = retry_one(
                     item_id,
                     token,
-                    _error_message(exc),
+                    _error_message(processing_error),
                 )
 
                 db.session.commit()
-
-                if will_retry:
-                    counts["retried"] += 1
-                else:
-                    counts[terminal_key] += 1
 
             except Exception:
                 db.session.rollback()
                 counts["failed"] += 1
 
                 logger.exception(
-                    "Could not record failure for %s item %s.",
+                    "Could not record queue item failure. "
+                    "queue_name=%s worker_id=%s item_id=%s",
                     queue_name,
+                    worker_id,
                     item_id,
                 )
 
-            logger.exception(
-                "%s item %s failed.",
+            else:
+                retry_scheduled = will_retry
+
+                if will_retry:
+                    counts["retried"] += 1
+                else:
+                    counts[terminal_key] += 1
+
+            log_method = (
+                logger.warning
+                if retry_scheduled is True
+                else logger.error
+            )
+
+            log_method(
+                "Queue item processing failed. queue_name=%s "
+                "worker_id=%s item_id=%s retry_scheduled=%s",
                 queue_name,
+                worker_id,
                 item_id,
+                retry_scheduled,
+                exc_info=(
+                    type(processing_error),
+                    processing_error,
+                    processing_error.__traceback__,
+                ),
             )
 
     return counts

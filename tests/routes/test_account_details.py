@@ -3,7 +3,6 @@ import pytest
 from tests.support.authentication import login_as
 from tests.support.users import make_verified_user
 
-from web.extensions import db
 from web.models.user import UserRole
 
 
@@ -25,7 +24,7 @@ def test_student_can_update_account_details(
         },
     )
 
-    assert response.status_code == 302
+    assert response.status_code == 303
 
     db_session.refresh(student)
 

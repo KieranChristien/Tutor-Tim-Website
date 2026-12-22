@@ -140,9 +140,16 @@ def load_config() -> dict[str, object]:
 
         "DEBUG": get_env_bool("FLASK_DEBUG"),
 
+        "LOG_LEVEL": (
+                get_optional_env("LOG_LEVEL", "INFO") or "INFO"
+        ).upper(),
+
         "SQLALCHEMY_DATABASE_URI": get_required_env(
             "DATABASE_URI",
         ),
+        "SQLALCHEMY_ENGINE_OPTIONS": {
+            "hide_parameters": True,
+        },
 
         "RATELIMIT_STORAGE_URI": get_optional_env(
             "RATELIMIT_STORAGE_URI",

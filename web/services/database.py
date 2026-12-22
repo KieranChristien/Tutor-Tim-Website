@@ -5,7 +5,7 @@ import logging
 from flask import current_app, flash, has_app_context, has_request_context
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from web.extensions import db
+from web.config.extensions import db
 
 logger = logging.getLogger(__name__)
 

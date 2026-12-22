@@ -25,8 +25,8 @@ from flask_login import (
 )
 from sqlalchemy import update
 
-from web.decorators import sensitive_token_response_headers
-from web.extensions import (
+from web.config.decorators import sensitive_token_response_headers
+from web.config.extensions import (
     db,
     limiter,
     login_manager,
@@ -204,6 +204,12 @@ def load_user(user_id: str) -> User | None:
         expected_fingerprint,
     )
     ):
+        current_app.logger.debug(
+            "Authenticated session rejected. user_id=%s "
+            "reason=password_changed",
+            user.id,
+        )
+
         return None
 
     if user.password_reset_required_at is not None:
@@ -217,6 +223,12 @@ def load_user(user_id: str) -> User | None:
             type(stored_session_version) is not int
             or stored_session_version != user.session_version
     ):
+        current_app.logger.debug(
+            "Authenticated session rejected. user_id=%s "
+            "reason=session_version_mismatch",
+            user.id,
+        )
+
         return None
 
     return user
@@ -225,8 +237,6 @@ def load_user(user_id: str) -> User | None:
 @auth.route('/register', methods=["GET", "POST"])
 def register():
     form = RegisterForm()
-
-    print("working here")
 
     if form.validate_on_submit():
         name = form.name.data
@@ -315,6 +325,14 @@ def register():
                 ),
         ):
             abort(500)
+
+        current_app.logger.info(
+            "User registration successful. user_id=%s "
+            "identifier_type=%s verification_method=%s",
+            user.id,
+            identifier_type,
+            purpose.value,
+        )
 
         session.clear()
 
@@ -514,17 +532,17 @@ def login():
         # Establish a fresh authenticated session.
         login_user(user, fresh=True)
 
-        session["_password_hash_fingerprint"] = (
-            password_hash_fingerprint(user.password_hash)
-        )
-
-        session["_session_version"] = user.session_version
-
         current_app.logger.info(
             "User login successful. user_id=%s identifier_type=%s",
             user.id,
             identifier_type,
         )
+
+        session["_password_hash_fingerprint"] = (
+            password_hash_fingerprint(user.password_hash)
+        )
+
+        session["_session_version"] = user.session_version
 
         # Determine the post-login destination.
         next_page = request.args.get("next")
@@ -799,6 +817,11 @@ def change_password():
                 form=form,
             )
 
+        current_app.logger.info(
+            "Password changed successfully. user_id=%s",
+            user.id,
+        )
+
         # --------------------------------------------------
         # Keep the current authenticated session alive.
         # --------------------------------------------------
@@ -806,11 +829,6 @@ def change_password():
         session["_password_hash_fingerprint"] = new_fingerprint
 
         session["_session_version"] = user.session_version
-
-        current_app.logger.info(
-            "Password changed successfully. user_id=%s",
-            user.id,
-        )
 
         return redirect(
             url_for("auth.change_password"),
@@ -923,6 +941,11 @@ def verify_email():
                     ),
             ):
                 abort(500)
+
+            current_app.logger.info(
+                "Email verification successful. user_id=%s",
+                user.id,
+            )
 
             session.clear()
 
@@ -1225,6 +1248,12 @@ def verification_pending():
             ):
                 abort(500)
 
+            current_app.logger.info(
+                "Verification notification queued. user_id=%s purpose=%s",
+                user.id,
+                purpose.value,
+            )
+
         flash(
             "If a new verification message could be sent, "
             "it has been queued. Check your messages.",
@@ -1495,6 +1524,11 @@ def password_reset(token: str):
         ):
             abort(500)
 
+        current_app.logger.info(
+            "Password reset successful. user_id=%s method=email_token",
+            user.id,
+        )
+
     except InvalidAuthTokenError:
         db.session.rollback()
 
@@ -1681,6 +1715,13 @@ def change_email():
                         form=form,
                     )
 
+                current_app.logger.info(
+                    "Email change requested successfully. user_id=%s "
+                    "confirmation_notification_queued=true "
+                    "recovery_notification_queued=true",
+                    user.id,
+                )
+
                 return redirect(
                     url_for("auth.change_email"),
                     code=303,
@@ -1823,6 +1864,11 @@ def confirm_email_change():
                 status_code=409,
             )
 
+        current_app.logger.info(
+            "Email address changed successfully. user_id=%s",
+            user.id,
+        )
+
     except InvalidAuthTokenError:
         db.session.rollback()
 
@@ -1833,11 +1879,6 @@ def confirm_email_change():
                 "Please request another one."
             ),
         )
-
-    current_app.logger.info(
-        "Email address changed successfully. user_id=%s",
-        user.id,
-    )
 
     flash(
         "Your email address has been changed successfully.",
@@ -1987,6 +2028,12 @@ def recover_email_change():
                 debug_message="Failed to commit account recovery.",
         ):
             abort(500)
+
+        current_app.logger.info(
+            "Email change recovery successful. user_id=%s "
+            "password_reset_required=true sessions_revoked=true",
+            user.id,
+        )
 
     except InvalidAuthTokenError:
         db.session.rollback()

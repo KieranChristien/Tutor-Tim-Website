@@ -13,7 +13,7 @@ from threading import Event
 from uuid import uuid4
 
 from web import create_app
-from web.extensions import db
+from web.config.extensions import db
 from web.models.notification import AuthNotificationTemplate, NotificationChannel
 from web.services.auth.notifications import handle_auth_email_notification
 from web.services.queue.workers import run_notification_batch
@@ -62,7 +62,12 @@ def main() -> None:
                     template_keys=AUTH_EMAIL_TEMPLATE_KEYS,
                 )
 
-                logger.info("Authentication email batch: %s", result)
+                logger.info(
+                    "Authentication email batch completed. worker_id=%s result=%s",
+                    worker_id,
+                    result,
+                )
+
                 idle = result["claimed"] == 0
 
             except Exception:
@@ -86,8 +91,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
     main()
