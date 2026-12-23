@@ -12,6 +12,7 @@ from web.models.package import StudentPackageStatus, Package
 from web.models.user import User, UserRole
 from web.services.admin.packages import (
     PackageLessonTypeAvailabilityError,
+    PackageLessonTypeNotFoundError,
     PackageNameConflictError,
     PackageNotFoundError,
     PackageUnchangedError,
@@ -313,7 +314,7 @@ def test_create_package_rejects_inactive_lesson_type(
 def test_create_package_rejects_missing_lesson_type(user_factory):
     admin = _make_admin(user_factory)
 
-    with pytest.raises(PackageLessonTypeAvailabilityError):
+    with pytest.raises(PackageLessonTypeNotFoundError):
         create_package(
             lesson_type_id=999999,
             name="Conversation",

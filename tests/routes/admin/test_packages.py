@@ -207,6 +207,8 @@ def test_admin_cannot_create_duplicate_package_name(
     lesson_type = lesson_type_factory()
     package_factory(name="English Starter")
 
+    db.session.commit()
+
     login_as(client, admin)
 
     response = client.post(
@@ -536,6 +538,8 @@ def test_admin_cannot_update_package_to_duplicate_name(
 
     package = package_factory(name="Starter")
     package_factory(name="Advanced")
+
+    db.session.commit()
 
     login_as(client, admin)
 

@@ -429,6 +429,8 @@ def test_create_lesson_type_rejects_duplicate_name(
         name="Conversation",
     )
 
+    db.session.commit()
+
     login_as(client, admin)
 
     response = client.post(
@@ -711,12 +713,16 @@ def test_update_lesson_type_rejects_duplicate_name(
     lesson_type_factory,
 ):
     admin = _make_admin(user_factory)
+
     lesson_type = lesson_type_factory(
         name="Conversation",
     )
     lesson_type_factory(
         name="Grammar",
     )
+
+    db.session.commit()
+
     login_as(client, admin)
 
     response = client.post(
@@ -940,6 +946,9 @@ def test_update_lesson_type_handles_unchanged_values(
         duration_minutes=60,
         slot_interval_minutes=60,
     )
+
+    db.session.commit()
+
     login_as(client, admin)
 
     response = client.post(
@@ -1103,6 +1112,9 @@ def test_status_change_handles_unchanged_status(
     lesson_type = lesson_type_factory(
         is_active=True,
     )
+
+    db.session.commit()
+
     login_as(client, admin)
 
     response = client.post(
