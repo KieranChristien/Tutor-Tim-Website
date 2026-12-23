@@ -43,13 +43,14 @@ render_package_card
 
     <div class="cards cards-4 packs">
 
-        {% for package in packages %}
+        {% for item in packages %}
 
         {{ render_package_card(
-        package,
+        item.package,
         admin_view=True,
         status_form=status_form,
         delete_form=delete_form,
+        has_student_packages=item.has_student_packages,
         ) }}
 
         {% endfor %}

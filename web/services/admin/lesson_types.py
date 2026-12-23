@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+
 from sqlalchemy import select, or_
 
 from web import db
@@ -7,6 +9,14 @@ from web.models.user import User
 from web.services.admin.common import _validate_admin
 
 from web.services.audit import record_user_audit_event
+
+
+@dataclass(frozen=True, slots=True)
+class LessonTypeListItem:
+    """Lesson-type data required by the administrator listing."""
+
+    lesson_type: LessonType
+    has_relationships: bool
 
 
 class LessonTypeError(Exception):
@@ -161,15 +171,35 @@ def _validate_unique_name(
         )
 
 
-def list_lesson_types() -> list[LessonType]:
-    """Return lesson types in alphabetical order."""
+def list_lesson_types() -> list[LessonTypeListItem]:
+    """Return lesson types and their relationship-existence flags."""
 
-    return db.session.scalars(
-        select(LessonType).order_by(
+    has_relationships = or_(
+        LessonType.lessons.any(),
+        LessonType.packages.any(),
+        LessonType.student_packages.any(),
+    ).label("has_relationships")
+
+    statement = (
+        select(
+            LessonType,
+            has_relationships,
+        )
+        .order_by(
             LessonType.name.asc(),
             LessonType.id.asc(),
-        ),
-    ).all()
+        )
+    )
+
+    rows = db.session.execute(statement).all()
+
+    return [
+        LessonTypeListItem(
+            lesson_type=lesson_type,
+            has_relationships=bool(has_relationships),
+        )
+        for lesson_type, has_relationships in rows
+    ]
 
 
 def create_lesson_type(

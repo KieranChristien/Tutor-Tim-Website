@@ -44,12 +44,13 @@ render_lesson_type_card
 
     <div class="lesson-type-grid">
 
-        {% for lesson_type in lesson_types %}
+        {% for item in lesson_types %}
 
         {{ render_lesson_type_card(
-        lesson_type,
+        item.lesson_type,
         status_form,
-        delete_form
+        delete_form,
+        item.has_relationships,
         ) }}
 
         {% endfor %}

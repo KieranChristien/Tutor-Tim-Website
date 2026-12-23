@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import select
@@ -11,6 +12,14 @@ from web.models.user import User
 from web.services.admin.common import _validate_admin
 
 from web.services.audit import record_user_audit_event
+
+
+@dataclass(frozen=True, slots=True)
+class PackageListItem:
+    """Package data required by the administrator listing."""
+
+    package: Package
+    has_student_packages: bool
 
 
 class PackageError(Exception):
@@ -313,11 +322,16 @@ def _validate_unique_name(
         )
 
 
-def list_packages() -> list[Package]:
+def list_packages() -> list[PackageListItem]:
     """Return packages in alphabetical order."""
 
-    return db.session.scalars(
-        select(Package)
+    statement = (
+        select(
+            Package,
+            Package.student_packages.any().label(
+                "has_student_packages",
+            ),
+        )
         .join(Package.lesson_type)
         .options(
             contains_eager(Package.lesson_type),
@@ -327,8 +341,18 @@ def list_packages() -> list[Package]:
             Package.price.asc(),
             Package.name.asc(),
             Package.id.asc(),
-        ),
-    ).all()
+        )
+    )
+
+    rows = db.session.execute(statement).all()
+
+    return [
+        PackageListItem(
+            package=package,
+            has_student_packages=bool(has_student_packages),
+        )
+        for package, has_student_packages in rows
+    ]
 
 
 def create_package(

@@ -182,7 +182,8 @@
 package,
 admin_view=False,
 status_form=None,
-delete_form=None
+delete_form=None,
+has_student_packages=False
 ) %}
 
 <article class="pack{% if admin_view and not package.is_active %} pack--inactive{% endif %}">
@@ -339,9 +340,7 @@ delete_form=None
                     type="submit"
                     class="btn btn-danger"
                     title="Existing student packages and lessons will be preserved."
-                    {% if package.is_active
-                    or package.student_packages
-                    %}
+                    {% if package.is_active or has_student_packages %}
                     disabled
                     {% endif %}
             >
@@ -378,7 +377,8 @@ delete_form=None
 {% macro render_lesson_type_card(
 lesson_type,
 status_form,
-delete_form
+delete_form,
+has_relationships=False
 ) %}
 
 <article class="lesson-type-card{% if not lesson_type.is_active %} lesson-type-card--inactive{% endif %}">
@@ -497,11 +497,7 @@ delete_form
                     type="submit"
                     class="btn btn-danger"
                     title="A lesson type can only be deleted when inactive and unused."
-                    {% if lesson_type.is_active
-                    or lesson_type.packages
-                    or lesson_type.student_packages
-                    or lesson_type.lessons
-                    %}
+                    {% if lesson_type.is_active or has_relationships %}
                     disabled
                     {% endif %}
             >
