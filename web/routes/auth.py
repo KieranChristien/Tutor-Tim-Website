@@ -235,6 +235,18 @@ def load_user(user_id: str) -> User | None:
 
 
 @auth.route('/register', methods=["GET", "POST"])
+@limiter.limit(
+    "5 per hour; 20 per day",
+    key_func=get_remote_address,
+    methods=["POST"],
+    override_defaults=False,
+)
+@limiter.limit(
+    "3 per hour",
+    key_func=login_pair_key,
+    methods=["POST"],
+    override_defaults=False,
+)
 def register():
     form = RegisterForm()
 
