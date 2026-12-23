@@ -227,10 +227,13 @@ delete_form=None
     {% endif %}
 
     <dl class="pack-facts">
+
+        {% if admin_view %}
         <div>
             <dt>Lesson</dt>
             <dd>{{ package.lesson_type.name }}</dd>
         </div>
+        {% endif %}
 
         <div>
             <dt>Structure</dt>
