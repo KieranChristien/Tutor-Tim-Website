@@ -2,8 +2,8 @@
 
 {% from "_macros.html" import
 page_header,
-status_badge,
-render_empty_state
+render_empty_state,
+render_lesson_type_card
 %}
 
 {% block title %}Lesson Types | Tutor Tim Administration{% endblock %}
@@ -42,159 +42,17 @@ render_empty_state
 
     {% if lesson_types %}
 
-    <div class="admin-table-wrapper">
+    <div class="lesson-type-grid">
 
-        <table class="admin-table">
+        {% for lesson_type in lesson_types %}
 
-            <thead>
+        {{ render_lesson_type_card(
+        lesson_type,
+        status_form,
+        delete_form
+        ) }}
 
-            <tr>
-                <th>Lesson type</th>
-                <th>Duration</th>
-                <th>Booking interval</th>
-                <th>Status</th>
-                <th>Actions</th>
-            </tr>
-
-            </thead>
-
-
-            <tbody>
-
-            {% for lesson_type in lesson_types %}
-
-            <tr>
-
-                <td>
-
-                    <strong>
-                        {{ lesson_type.name }}
-                    </strong>
-
-                    {% if lesson_type.description %}
-
-                    <p class="admin-help wrap-table">
-                        {{ lesson_type.description }}
-                    </p>
-
-                    {% endif %}
-
-                </td>
-
-
-                <td>
-                    {{ lesson_type.duration_minutes }} minutes
-                </td>
-
-
-                <td>
-                    {{ lesson_type.slot_interval_minutes }} minutes
-                </td>
-
-
-                <td>
-                    {{ status_badge(lesson_type.is_active) }}
-                </td>
-
-
-                <td>
-
-                    <div class="admin-form-actions">
-
-                        <a
-                                href="{{ url_for(
-                                    'admin.edit_lesson_type',
-                                    lesson_type_id=lesson_type.id
-                                ) }}"
-                                class="btn btn-ghost"
-                        >
-                            Edit
-                        </a>
-
-                        <form
-                                method="post"
-                                action="{{ url_for(
-                                    'admin.delete_lesson_type',
-                                    lesson_type_id=lesson_type.id
-                                ) }}"
-                        >
-
-                            {{ delete_form.hidden_tag() }}
-
-                            <button
-                                    type="submit"
-                                    class="btn btn-danger"
-                                    title="Existing lessons and packages will be preserved."
-                                    {% if lesson_type.is_active
-                                    or lesson_type.packages
-                                    or lesson_type.student_packages
-                                    or lesson_type.lessons
-                                    %}
-                                    disabled
-                                    {% endif %}
-                            >
-                                Delete
-                            </button>
-
-                        </form>
-
-
-                        {% if lesson_type.is_active %}
-
-                        <form
-                                method="post"
-                                action="{{ url_for(
-                                    'admin.deactivate_lesson_type',
-                                    lesson_type_id=lesson_type.id
-                                ) }}"
-                        >
-
-                            {{ status_form.hidden_tag() }}
-
-                            <button
-                                    type="submit"
-                                    class="btn btn-danger"
-                                    title="Existing lessons and packages will be preserved."
-                            >
-                                Deactivate
-                            </button>
-
-                        </form>
-
-                        {% else %}
-
-                        <form
-                                method="post"
-                                action="{{ url_for(
-                                    'admin.activate_lesson_type',
-                                    lesson_type_id=lesson_type.id
-                                ) }}"
-                        >
-
-                            {{ status_form.hidden_tag() }}
-
-                            <button
-                                    type="submit"
-                                    class="btn"
-                            >
-                                Activate
-                            </button>
-
-                        </form>
-
-                        {% endif %}
-
-                    </div>
-
-                </td>
-
-            </tr>
-
-            {% endfor %}
-
-            </tbody>
-
-        </table>
+        {% endfor %}
 
     </div>
 
