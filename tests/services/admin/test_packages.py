@@ -11,7 +11,7 @@ from web.models.audit_log import AuditLog
 from web.models.package import StudentPackageStatus, Package
 from web.models.user import User, UserRole
 from web.services.admin.packages import (
-    PackageLessonTypeUnavailableError,
+    PackageLessonTypeAvailabilityError,
     PackageNameConflictError,
     PackageNotFoundError,
     PackageUnchangedError,
@@ -295,7 +295,7 @@ def test_create_package_rejects_inactive_lesson_type(
     admin = _make_admin(user_factory)
     lesson_type = lesson_type_factory(is_active=False)
 
-    with pytest.raises(PackageLessonTypeUnavailableError):
+    with pytest.raises(PackageLessonTypeAvailabilityError):
         create_package(
             lesson_type_id=lesson_type.id,
             name="Conversation",
@@ -313,7 +313,7 @@ def test_create_package_rejects_inactive_lesson_type(
 def test_create_package_rejects_missing_lesson_type(user_factory):
     admin = _make_admin(user_factory)
 
-    with pytest.raises(PackageLessonTypeUnavailableError):
+    with pytest.raises(PackageLessonTypeAvailabilityError):
         create_package(
             lesson_type_id=999999,
             name="Conversation",
@@ -706,7 +706,7 @@ def test_update_package_rejects_assigning_different_inactive_lesson_type(
     package = package_factory()
     inactive_type = lesson_type_factory(is_active=False)
 
-    with pytest.raises(PackageLessonTypeUnavailableError):
+    with pytest.raises(PackageLessonTypeAvailabilityError):
         update_package(
             package.id,
             lesson_type_id=inactive_type.id,
@@ -938,7 +938,7 @@ def test_set_package_active_rejects_activation_for_inactive_lesson_type(
     package.lesson_type.is_active = False
     db.session.flush()
 
-    with pytest.raises(PackageLessonTypeUnavailableError):
+    with pytest.raises(PackageLessonTypeAvailabilityError):
         set_package_active(
             package.id,
             is_active=True,

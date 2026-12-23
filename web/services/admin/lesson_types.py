@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, or_
 
 from web import db
 
@@ -13,16 +13,24 @@ class LessonTypeError(Exception):
     """Base exception for lesson type administration."""
 
 
-class LessonTypeNotFoundError(LessonTypeError):
-    """The requested lesson type does not exist."""
-
-
-class LessonTypeUnchangedError(LessonTypeError):
-    """The requested change would not change the lesson type."""
+class LessonTypeActiveError(LessonTypeError):
+    """The lesson type must be inactive."""
 
 
 class LessonTypeNameConflictError(LessonTypeError):
     """Another lesson type already uses the requested name."""
+
+
+class LessonTypeNotFoundError(LessonTypeError):
+    """The requested lesson type does not exist."""
+
+
+class LessonTypeRelationshipError(LessonTypeError):
+    """The lesson type has existing relationships."""
+
+
+class LessonTypeUnchangedError(LessonTypeError):
+    """The requested change would not change the lesson type."""
 
 
 def _validate_name(name: str) -> str:
@@ -101,8 +109,6 @@ def _validate_lesson_type_id(lesson_type_id: int) -> None:
         raise ValueError(
             "lesson_type_id must be a positive integer.",
         )
-
-
 
 
 def _get_lesson_type(
@@ -354,3 +360,72 @@ def set_lesson_type_active(
     db.session.flush()
 
     return lesson_type
+
+
+def delete_lesson_type(
+    lesson_type_id: int,
+    *,
+    actor: User,
+) -> int:
+    """
+    Delete an unused, inactive lesson type.
+
+    Lesson types with existing lessons, packages, or student packages
+    cannot be deleted.
+
+    The caller owns the transaction.
+    This function never commits.
+    """
+
+    _validate_admin(actor)
+    _validate_lesson_type_id(lesson_type_id)
+
+    lesson_type = _get_lesson_type(
+        lesson_type_id,
+        lock=True,
+    )
+
+    # Deletion requires an inactive lesson type.
+    if lesson_type.is_active:
+        raise LessonTypeActiveError(
+            "An active lesson type cannot be deleted.",
+        )
+
+    has_relationships = (
+        db.session.scalar(
+            select(LessonType.id).where(
+                LessonType.id == lesson_type.id,
+                or_(
+                    LessonType.lessons.any(),
+                    LessonType.packages.any(),
+                    LessonType.student_packages.any(),
+                ),
+            ),
+        ) is not None
+    )
+
+    if has_relationships:
+        raise LessonTypeRelationshipError(
+            "A lesson type with existing relationships cannot be deleted.",
+        )
+
+    old_values = {
+        "name": lesson_type.name,
+        "description": lesson_type.description,
+        "duration_minutes": lesson_type.duration_minutes,
+        "slot_interval_minutes": lesson_type.slot_interval_minutes,
+        "is_active": lesson_type.is_active,
+    }
+
+    record_user_audit_event(
+        actor=actor,
+        action="lesson_type.deleted",
+        entity_type="lesson_type",
+        entity_id=lesson_type.id,
+        old_values=old_values,
+    )
+
+    db.session.delete(lesson_type)
+    db.session.flush()
+
+    return lesson_type_id

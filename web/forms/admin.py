@@ -164,6 +164,12 @@ class LessonTypeStatusForm(FlaskForm):
     submit = SubmitField("Confirm")
 
 
+class LessonTypeDeleteForm(FlaskForm):
+    """CSRF-protected form for lesson type deletion."""
+
+    submit = SubmitField("Confirm")
+
+
 class PackageForm(FlaskForm):
     """Create or update a package."""
 
@@ -325,5 +331,11 @@ class PackageForm(FlaskForm):
 
 class PackageStatusForm(FlaskForm):
     """CSRF-protected form for package status changes."""
+
+    submit = SubmitField("Confirm")
+
+
+class PackageDeleteForm(FlaskForm):
+    """CSRF-protected form for package deletion."""
 
     submit = SubmitField("Confirm")

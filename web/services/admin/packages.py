@@ -17,24 +17,36 @@ class PackageError(Exception):
     """Base exception for package administration."""
 
 
-class PackageNotFoundError(PackageError):
-    """The requested package does not exist."""
+class PackageActiveError(PackageError):
+    """The package must be inactive."""
 
 
-class PackageUnchangedError(PackageError):
-    """The requested change would not change the package."""
+class PackageConcurrentUpdateError(PackageError):
+    """The package changed while an administrative operation was running."""
+
+
+class PackageLessonTypeAvailabilityError(PackageError):
+    """The associated lesson type is not available."""
+
+
+class PackageLessonTypeNotFoundError(PackageError):
+    """The associated lesson type does not exist."""
 
 
 class PackageNameConflictError(PackageError):
     """Another package already uses the requested name."""
 
 
-class PackageLessonTypeUnavailableError(PackageError):
-    """The associated lesson type is unavailable."""
+class PackageNotFoundError(PackageError):
+    """The requested package does not exist."""
 
 
-class PackageConcurrentUpdateError(PackageError):
-    """The package changed while an administrative operation was running."""
+class PackageRelationshipError(PackageError):
+    """The package has existing student-package relationships."""
+
+
+class PackageUnchangedError(PackageError):
+    """The requested change would not change the package."""
 
 
 def _lock_lesson_type(lesson_type_id: int) -> LessonType:
@@ -58,7 +70,7 @@ def _lock_lesson_type(lesson_type_id: int) -> LessonType:
     )
 
     if lesson_type is None:
-        raise PackageLessonTypeUnavailableError(
+        raise PackageLessonTypeNotFoundError(
             "The requested lesson type could not be found.",
         )
 
@@ -71,7 +83,7 @@ def _validate_lesson_type(lesson_type_id: int) -> LessonType:
     lesson_type = _lock_lesson_type(lesson_type_id)
 
     if not lesson_type.is_active:
-        raise PackageLessonTypeUnavailableError(
+        raise PackageLessonTypeAvailabilityError(
             "Packages cannot be assigned to inactive lesson types.",
         )
 
@@ -576,7 +588,7 @@ def set_package_active(
 
     # Activation requires an active lesson type.
     if is_active and not lesson_type.is_active:
-        raise PackageLessonTypeUnavailableError(
+        raise PackageLessonTypeAvailabilityError(
             "Packages cannot be activated for inactive lesson types.",
         )
 
@@ -609,3 +621,99 @@ def set_package_active(
     db.session.flush()
 
     return package
+
+
+def delete_package(
+    package_id: int,
+    *,
+    actor: User,
+) -> int:
+    """
+    Delete an unused, inactive package.
+
+    Packages with existing student packages cannot be deleted.
+
+    The caller owns the transaction.
+    This function never commits.
+    """
+
+    _validate_admin(actor)
+    _validate_package_id(package_id)
+
+    # First, retrieve the package's lesson type ID without acquiring a package row lock.
+    lesson_type_id = db.session.scalar(
+        select(Package.lesson_type_id).where(
+            Package.id == package_id,
+        ),
+    )
+
+    if lesson_type_id is None:
+        raise PackageNotFoundError(
+            "The requested package could not be found.",
+        )
+
+    # Always acquire the lesson type lock first.
+    _lock_lesson_type(
+        lesson_type_id,
+    )
+
+    # Acquire the package lock second.
+    package = _get_package(
+        package_id,
+        lock=True,
+    )
+
+    # Another transaction might have changed the package's lesson type after our
+    # preliminary lookup.
+    if package.lesson_type_id != lesson_type_id:
+        raise PackageConcurrentUpdateError(
+            "The package's lesson type changed during this operation. Please try "
+            "again.",
+        )
+
+    # Deletion requires an inactive package.
+    if package.is_active:
+        raise PackageActiveError(
+            "An active package cannot be deleted.",
+        )
+
+    has_relationships = (
+        db.session.scalar(
+            select(Package.id).where(
+                Package.id == package.id,
+                Package.student_packages.any(),
+            ),
+        ) is not None
+    )
+
+    if has_relationships:
+        raise PackageRelationshipError(
+            "A package with existing student packages cannot be deleted.",
+        )
+
+    old_values = {
+        "lesson_type_id": package.lesson_type_id,
+        "name": package.name,
+        "description": package.description,
+        "display_label": package.display_label,
+        "ideal_for": package.ideal_for,
+        "recommended_pace": package.recommended_pace,
+        "lesson_count": package.lesson_count,
+        "currency": package.currency,
+        "price": str(package.price),
+        "is_one_time": package.is_one_time,
+        "is_active": package.is_active,
+    }
+
+    record_user_audit_event(
+        actor=actor,
+        action="package.deleted",
+        entity_type="package",
+        entity_id=package.id,
+        old_values=old_values,
+    )
+
+    db.session.delete(package)
+    db.session.flush()
+
+    return package_id

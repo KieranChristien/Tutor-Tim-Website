@@ -111,6 +111,33 @@ render_empty_state
                             Edit
                         </a>
 
+                        <form
+                                method="post"
+                                action="{{ url_for(
+                                    'admin.delete_lesson_type',
+                                    lesson_type_id=lesson_type.id
+                                ) }}"
+                        >
+
+                            {{ delete_form.hidden_tag() }}
+
+                            <button
+                                    type="submit"
+                                    class="btn btn-danger"
+                                    title="Existing lessons and packages will be preserved."
+                                    {% if lesson_type.is_active
+                                    or lesson_type.packages
+                                    or lesson_type.student_packages
+                                    or lesson_type.lessons
+                                    %}
+                                    disabled
+                                    {% endif %}
+                            >
+                                Delete
+                            </button>
+
+                        </form>
+
 
                         {% if lesson_type.is_active %}
 

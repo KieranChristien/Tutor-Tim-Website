@@ -181,7 +181,8 @@
 {% macro render_package_card(
 package,
 admin_view=False,
-status_form=None
+status_form=None,
+delete_form=None
 ) %}
 
 <article class="pack{% if admin_view and not package.is_active %} pack--inactive{% endif %}">
@@ -279,6 +280,29 @@ status_form=None
         >
             Edit package
         </a>
+
+        <form
+                method="post"
+                action="{{ url_for(
+                'admin.delete_package',
+                package_id=package.id
+                ) }}"
+        >
+            {{ delete_form.hidden_tag() }}
+
+            <button
+                    type="submit"
+                    class="btn btn-danger"
+                    title="Existing student packages and lessons will be preserved."
+                    {% if package.is_active
+                    or package.student_packages
+                    %}
+                    disabled
+                    {% endif %}
+            >
+                Delete
+            </button>
+        </form>
 
         {% if package.is_active %}
 

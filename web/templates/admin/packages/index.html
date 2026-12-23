@@ -48,7 +48,8 @@ render_package_card
         {{ render_package_card(
         package,
         admin_view=True,
-        status_form=status_form
+        status_form=status_form,
+        delete_form=delete_form,
         ) }}
 
         {% endfor %}

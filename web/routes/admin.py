@@ -19,8 +19,10 @@ from web import db, limiter
 from web.config.decorators import sensitive_token_response_headers, user_role_required
 from web.forms.admin import (
     AdminStudentSearchForm,
+    LessonTypeDeleteForm,
     LessonTypeForm,
     LessonTypeStatusForm,
+    PackageDeleteForm,
     PackageForm,
     PackageStatusForm,
     StudentStatusForm,
@@ -30,21 +32,28 @@ from web.models import Lesson, Package, StudentPackage
 from web.models.lesson import LessonStatus, LessonType
 from web.models.user import User, UserRole
 from web.services.admin.lesson_types import (
+    LessonTypeActiveError,
     LessonTypeNameConflictError,
     LessonTypeNotFoundError,
+    LessonTypeRelationshipError,
     LessonTypeUnchangedError,
     create_lesson_type as create_lesson_type_record,
+    delete_lesson_type as delete_lesson_type_record,
     list_lesson_types,
     set_lesson_type_active,
     update_lesson_type as update_lesson_type_record,
 )
 from web.services.admin.packages import (
+    PackageActiveError,
     PackageConcurrentUpdateError,
-    PackageLessonTypeUnavailableError,
+    PackageLessonTypeAvailabilityError,
+    PackageLessonTypeNotFoundError,
     PackageNameConflictError,
     PackageNotFoundError,
+    PackageRelationshipError,
     PackageUnchangedError,
     create_package as create_package_record,
+    delete_package as delete_package_record,
     list_packages,
     set_package_active,
     update_package as update_package_record,
@@ -55,12 +64,10 @@ from web.services.admin.students import (
     StudentNotFoundError,
     StudentStatusError,
     StudentStatusUnchangedError,
-    set_student_active,
+    set_student_active, query_students,
 )
 
 admin = Blueprint('admin', __name__, url_prefix="/admin")
-
-STUDENT_PAGE_SIZE = 20
 
 
 # ==================================================
@@ -204,7 +211,7 @@ def account():
 
 
 # ==================================================
-# STUDENT LOOKUP HELPERS
+# STUDENT MANAGEMENT
 # ==================================================
 
 def _get_student(student_id: int) -> User | None:
@@ -255,10 +262,6 @@ def _render_student_detail(
     ), status_code
 
 
-# ==================================================
-# STUDENT DIRECTORY
-# ==================================================
-
 @admin.get("/students")
 @user_role_required(UserRole.ADMIN)
 @sensitive_token_response_headers
@@ -282,96 +285,29 @@ def students():
     except (TypeError, ValueError):
         abort(400)
 
-    if requested_page < 1:
+    try:
+        student_records, pagination = query_students(
+            requested_page=requested_page,
+            query=query,
+            status=status,
+        )
+
+    except (TypeError, ValueError):
         abort(400)
-
-    filters = [
-        User.role == UserRole.STUDENT,
-        User.deleted_at.is_(None),
-        User.anonymized_at.is_(None),
-    ]
-
-    # Filter by account status.
-    if status == "active":
-        filters.append(
-            User.is_active.is_(True),
-        )
-
-    elif status == "inactive":
-        filters.append(
-            User.is_active.is_(False),
-        )
-
-    # Search names and contact details.
-    if query:
-        search_pattern = f"%{query}%"
-
-        filters.append(
-            or_(
-                User.name.ilike(search_pattern),
-                User.email.ilike(search_pattern),
-                User.phone_number.ilike(search_pattern),
-            ),
-        )
-
-    # Calculate the total number of matching students.
-    total = (
-        db.session.scalar(
-            select(func.count())
-            .select_from(User)
-            .where(*filters),
-        ) or 0
-    )
-
-    pages = max(
-        1,
-        (total + STUDENT_PAGE_SIZE - 1) // STUDENT_PAGE_SIZE,
-    )
-
-    # Avoid displaying an empty page when a user requests
-    # a page number beyond the available results.
-    page = min(requested_page, pages)
-
-    students_query = (
-        select(User)
-        .where(*filters)
-        .order_by(
-            func.lower(User.name).asc(),
-            User.id.asc(),
-        )
-        .limit(STUDENT_PAGE_SIZE)
-        .offset(
-            (page - 1) * STUDENT_PAGE_SIZE,
-        )
-    )
-
-    student_records = db.session.scalars(
-        students_query,
-    ).all()
 
     return render_template(
         "admin/students/index.html",
-
         form=form,
         students=student_records,
 
         query=query,
         status=status,
 
-        pagination={
-            "page": page,
-            "pages": pages,
-            "total": total,
-            "per_page": STUDENT_PAGE_SIZE,
-        },
+        pagination=pagination,
     )
 
 
-# ==================================================
-# STUDENT DETAIL
-# ==================================================
-
-@admin.get("/students/<int:student_id>")
+@admin.get("/students/<int(min=1):student_id>")
 @user_role_required(UserRole.ADMIN)
 @sensitive_token_response_headers
 def student_detail(student_id: int):
@@ -386,15 +322,13 @@ def student_detail(student_id: int):
     )
 
 
-# ==================================================
-# STUDENT STATUS MANAGEMENT
-# ==================================================
-
 def _change_student_status(
     student_id: int,
     *,
     is_active: bool,
 ):
+    """Change a student's account status."""
+
     form = StudentStatusForm()
 
     if not form.validate_on_submit():
@@ -416,8 +350,15 @@ def _change_student_status(
             actor=current_user,
             reason=form.reason.data,
         )
+
+    except (TypeError, ValueError):
+        db.session.rollback()
+        abort(400)
+
     except StudentNotFoundError:
+        db.session.rollback()
         abort(404)
+
     except StudentStatusUnchangedError:
         db.session.rollback()
 
@@ -433,6 +374,7 @@ def _change_student_status(
             ),
             code=303,
         )
+
     except StudentStatusError as error:
         db.session.rollback()
 
@@ -443,6 +385,28 @@ def _change_student_status(
             current_user.id,
             is_active,
             type(error).__name__,
+        )
+
+        flash(
+            "Unable to update the student's account status. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for(
+                "admin.student_detail",
+                student_id=student_id,
+            ),
+            code=303,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Student status change failed. student_id=%s actor_user_id=%s",
+            student_id,
+            current_user.id,
         )
 
         flash(
@@ -487,7 +451,7 @@ def _change_student_status(
 
 
 @admin.post(
-    "/students/<int:student_id>/activate",
+    "/students/<int(min=1):student_id>/activate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -507,7 +471,7 @@ def activate_student(student_id: int):
 
 
 @admin.post(
-    "/students/<int:student_id>/deactivate",
+    "/students/<int(min=1):student_id>/deactivate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -561,6 +525,7 @@ def lesson_types():
         "admin/lesson_types/index.html",
         lesson_types=list_lesson_types(),
         status_form=LessonTypeStatusForm(),
+        delete_form=LessonTypeDeleteForm(),
     )
 
 
@@ -605,7 +570,12 @@ def create_lesson_type():
             actor=current_user,
         )
 
+    except (TypeError, ValueError):
+        abort(400)
+
     except LessonTypeNameConflictError:
+        db.session.rollback()
+
         form.name.errors.append(
             "A lesson type with this name already exists.",
         )
@@ -682,7 +652,7 @@ def create_lesson_type():
     )
 
 
-@admin.get("/lesson-types/<int:lesson_type_id>/edit")
+@admin.get("/lesson-types/<int(min=1):lesson_type_id>/edit")
 @user_role_required(UserRole.ADMIN)
 @sensitive_token_response_headers
 def edit_lesson_type(lesson_type_id: int):
@@ -706,7 +676,7 @@ def edit_lesson_type(lesson_type_id: int):
     )
 
 
-@admin.post("/lesson-types/<int:lesson_type_id>/edit")
+@admin.post("/lesson-types/<int(min=1):lesson_type_id>/edit")
 @user_role_required(
     UserRole.ADMIN,
     fresh=True,
@@ -746,10 +716,16 @@ def update_lesson_type(lesson_type_id: int):
             actor=current_user,
         )
 
+    except (TypeError, ValueError):
+        abort(400)
+
     except LessonTypeNotFoundError:
+        db.session.rollback()
         abort(404)
 
     except LessonTypeNameConflictError:
+        db.session.rollback()
+
         form.name.errors.append(
             "A lesson type with this name already exists.",
         )
@@ -761,6 +737,8 @@ def update_lesson_type(lesson_type_id: int):
         )
 
     except LessonTypeUnchangedError:
+        db.session.rollback()
+
         flash(
             "No changes were made to the lesson type.",
             "notice",
@@ -861,10 +839,16 @@ def _change_lesson_type_status(
             actor=current_user,
         )
 
+    except (TypeError, ValueError):
+        abort(400)
+
     except LessonTypeNotFoundError:
+        db.session.rollback()
         abort(404)
 
     except LessonTypeUnchangedError:
+        db.session.rollback()
+
         flash(
             (
                 "The lesson type is already active."
@@ -905,7 +889,7 @@ def _change_lesson_type_status(
 
 
 @admin.post(
-    "/lesson-types/<int:lesson_type_id>/activate",
+    "/lesson-types/<int(min=1):lesson_type_id>/activate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -924,7 +908,7 @@ def activate_lesson_type(lesson_type_id: int):
 
 
 @admin.post(
-    "/lesson-types/<int:lesson_type_id>/deactivate",
+    "/lesson-types/<int(min=1):lesson_type_id>/deactivate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -939,6 +923,119 @@ def deactivate_lesson_type(lesson_type_id: int):
     return _change_lesson_type_status(
         lesson_type_id,
         is_active=False,
+    )
+
+
+@admin.post(
+    "/lesson-types/<int(min=1):lesson_type_id>/delete",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def delete_lesson_type(lesson_type_id: int):
+    form = LessonTypeDeleteForm()
+
+    if not form.validate_on_submit():
+        abort(400)
+
+    try:
+        deleted_lesson_type_id = delete_lesson_type_record(
+            lesson_type_id=lesson_type_id,
+            actor=current_user,
+        )
+
+    except (TypeError, ValueError):
+        abort(400)
+
+    except LessonTypeNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except LessonTypeActiveError:
+        db.session.rollback()
+
+        flash(
+            "An active lesson type cannot be deleted.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    except LessonTypeRelationshipError:
+        db.session.rollback()
+
+        flash(
+            "A lesson type associated with existing lessons, packages, "
+            "or student-package history cannot be deleted.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    except IntegrityError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Lesson type deletion failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to delete the lesson type. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Lesson type deletion failed.",
+        )
+
+        flash(
+            "Unable to delete the lesson type. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    if not commit_session(
+            success_message="Lesson type deleted successfully.",
+            debug_message="Failed to commit successfully deleted lesson type.",
+    ):
+        return redirect(
+            url_for("admin.lesson_types"),
+            code=303,
+        )
+
+    current_app.logger.info(
+        "Lesson type deletion successful. lesson_type_id=%s, actor_user_id=%s",
+        deleted_lesson_type_id,
+        current_user.id,
+    )
+
+    return redirect(
+        url_for("admin.lesson_types"),
+        code=303,
     )
 
 
@@ -977,6 +1074,7 @@ def packages():
         "admin/packages/index.html",
         packages=list_packages(),
         status_form=PackageStatusForm(),
+        delete_form=PackageDeleteForm(),
     )
 
 
@@ -1026,9 +1124,18 @@ def create_package():
             actor=current_user,
         )
 
-    except PackageNameConflictError:
-        form.name.errors.append(
-            "A package with this name already exists.",
+    except (TypeError, ValueError):
+        abort(400)
+
+    except PackageLessonTypeNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except PackageLessonTypeAvailabilityError:
+        db.session.rollback()
+
+        form.lesson_type_id.errors.append(
+            "Lesson type unavailable.",
         )
 
         return _render_package_form(
@@ -1036,9 +1143,11 @@ def create_package():
             status_code=409,
         )
 
-    except PackageLessonTypeUnavailableError:
-        form.lesson_type_id.errors.append(
-            "Lesson type unavailable.",
+    except PackageNameConflictError:
+        db.session.rollback()
+
+        form.name.errors.append(
+            "A package with this name already exists.",
         )
 
         return _render_package_form(
@@ -1113,7 +1222,7 @@ def create_package():
     )
 
 
-@admin.get("/packages/<int:package_id>/edit")
+@admin.get("/packages/<int(min=1):package_id>/edit")
 @user_role_required(UserRole.ADMIN)
 @sensitive_token_response_headers
 def edit_package(package_id: int):
@@ -1138,7 +1247,7 @@ def edit_package(package_id: int):
     )
 
 
-@admin.post("/packages/<int:package_id>/edit")
+@admin.post("/packages/<int(min=1):package_id>/edit")
 @user_role_required(
     UserRole.ADMIN,
     fresh=True,
@@ -1185,10 +1294,33 @@ def update_package(package_id: int):
             actor=current_user,
         )
 
+    except (TypeError, ValueError):
+        abort(400)
+
     except PackageNotFoundError:
+        db.session.rollback()
         abort(404)
 
+    except PackageLessonTypeNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except PackageLessonTypeAvailabilityError:
+        db.session.rollback()
+
+        form.lesson_type_id.errors.append(
+            "Lesson type unavailable.",
+        )
+
+        return _render_package_form(
+            form,
+            package=package,
+            status_code=409,
+        )
+
     except PackageNameConflictError:
+        db.session.rollback()
+
         form.name.errors.append(
             "A package with this name already exists.",
         )
@@ -1200,6 +1332,8 @@ def update_package(package_id: int):
         )
 
     except PackageUnchangedError:
+        db.session.rollback()
+
         flash(
             "No changes were made to the package.",
             "notice",
@@ -1208,19 +1342,6 @@ def update_package(package_id: int):
         return redirect(
             url_for("admin.packages"),
             code=303,
-        )
-
-    except PackageLessonTypeUnavailableError:
-        db.session.rollback()
-
-        form.lesson_type_id.errors.append(
-            "Lesson type unavailable.",
-        )
-
-        return _render_package_form(
-            form,
-            package=package,
-            status_code=409,
         )
 
     except PackageConcurrentUpdateError:
@@ -1326,10 +1447,20 @@ def _change_package_status(
             actor=current_user,
         )
 
+    except (TypeError, ValueError):
+        abort(400)
+
     except PackageNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except PackageLessonTypeNotFoundError:
+        db.session.rollback()
         abort(404)
 
     except PackageUnchangedError:
+        db.session.rollback()
+
         flash(
             (
                 "The package is already active."
@@ -1344,7 +1475,7 @@ def _change_package_status(
             code=303,
         )
 
-    except PackageLessonTypeUnavailableError:
+    except PackageLessonTypeAvailabilityError:
         db.session.rollback()
 
         flash(
@@ -1396,7 +1527,7 @@ def _change_package_status(
 
 
 @admin.post(
-    "/packages/<int:package_id>/activate",
+    "/packages/<int(min=1):package_id>/activate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -1415,7 +1546,7 @@ def activate_package(package_id: int):
 
 
 @admin.post(
-    "/packages/<int:package_id>/deactivate",
+    "/packages/<int(min=1):package_id>/deactivate",
 )
 @user_role_required(
     UserRole.ADMIN,
@@ -1430,4 +1561,133 @@ def deactivate_package(package_id: int):
     return _change_package_status(
         package_id,
         is_active=False,
+    )
+
+
+@admin.post(
+    "/packages/<int(min=1):package_id>/delete",
+)
+@user_role_required(
+    UserRole.ADMIN,
+    fresh=True,
+)
+@sensitive_token_response_headers
+@limiter.limit(
+    "10 per minute",
+    key_func=get_remote_address,
+)
+def delete_package(package_id: int):
+    form = PackageDeleteForm()
+
+    if not form.validate_on_submit():
+        abort(400)
+
+    try:
+        deleted_package_id = delete_package_record(
+            package_id=package_id,
+            actor=current_user,
+        )
+
+    except (TypeError, ValueError):
+        abort(400)
+
+    except PackageNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except PackageLessonTypeNotFoundError:
+        db.session.rollback()
+        abort(404)
+
+    except PackageConcurrentUpdateError:
+        db.session.rollback()
+
+        flash(
+            "Lesson type changed unexpectedly. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except PackageActiveError:
+        db.session.rollback()
+
+        flash(
+            "An active package cannot be deleted.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except PackageRelationshipError:
+        db.session.rollback()
+
+        flash(
+            "A package with existing student-package history cannot be deleted.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except IntegrityError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Package deletion failed due to an integrity violation.",
+        )
+
+        flash(
+            "Unable to delete the package. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.exception(
+            "Package deletion failed.",
+        )
+
+        flash(
+            "Unable to delete the package. Please try again.",
+            "error",
+        )
+
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    if not commit_session(
+            success_message="Package deleted successfully.",
+            debug_message="Failed to commit successfully deleted package.",
+    ):
+        return redirect(
+            url_for("admin.packages"),
+            code=303,
+        )
+
+    current_app.logger.info(
+        "Package deletion successful. package_id=%s, actor_user_id=%s",
+        deleted_package_id,
+        current_user.id,
+    )
+
+    return redirect(
+        url_for("admin.packages"),
+        code=303,
     )
