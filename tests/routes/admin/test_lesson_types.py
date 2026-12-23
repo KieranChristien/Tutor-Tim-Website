@@ -1,3 +1,4 @@
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -1144,3 +1145,113 @@ def test_activation_returns_404_for_missing_lesson_type(
     )
 
     assert response.status_code == 404
+
+
+# ==================================================
+# DELETION
+# ==================================================
+
+
+def test_admin_can_delete_unused_inactive_lesson_type_from_directory(
+    client,
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+
+    lesson_type_factory(
+        name="Unused lesson type",
+        is_active=False,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/lesson-types")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="lesson-type-card.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+    assert b"Delete" in match.group()
+
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is None
+
+
+def test_admin_cannot_delete_lesson_type_with_packages_from_directory(
+    client,
+    user_factory,
+    lesson_type_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+
+    lesson_type = lesson_type_factory(
+        name="English",
+        is_active=False,
+    )
+
+    package_factory(
+        lesson_type=lesson_type,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/lesson-types")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="lesson-type-card.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is not None
+
+
+def test_admin_cannot_delete_active_lesson_type_from_directory(
+    client,
+    user_factory,
+    lesson_type_factory,
+):
+    admin = _make_admin(user_factory)
+
+    lesson_type_factory(
+        name="Unused lesson type",
+        is_active=True,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/lesson-types")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="lesson-type-card.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is not None

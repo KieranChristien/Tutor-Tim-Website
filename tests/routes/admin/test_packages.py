@@ -1,3 +1,5 @@
+import re
+
 from sqlalchemy import select
 
 from tests.support.authentication import login_as
@@ -941,3 +943,110 @@ def test_admin_can_change_one_time_package_back_to_recurring(
 
     assert package.name == "Updated recurring package"
     assert package.is_one_time is False
+
+
+# ==================================================
+# DELETION
+# ==================================================
+
+def test_admin_can_delete_unused_inactive_package_from_directory(
+    client,
+    user_factory,
+    package_factory,
+):
+    admin = _make_admin(user_factory)
+
+    package_factory(
+        name="Unused package",
+        is_active=False,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/packages")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="pack.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+    assert b"Delete" in match.group()
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is None
+
+
+def test_admin_cannot_delete_package_with_student_packages_from_directory(
+    client,
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    admin = _make_admin(user_factory)
+
+    package = package_factory(
+        name="Previously purchased package",
+        is_active=False,
+    )
+
+    student_package_factory(
+        package=package,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/packages")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="pack.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is not None
+
+
+def test_admin_cannot_delete_active_package_from_directory(
+    client,
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    admin = _make_admin(user_factory)
+
+    package_factory(
+        name="Unused package",
+        is_active=True,
+    )
+
+    login_as(client, admin)
+
+    response = client.get("/admin/packages")
+
+    assert response.status_code == 200
+
+    match = re.search(
+        rb'<article class="pack.*?</article>',
+        response.data,
+        re.DOTALL,
+    )
+
+    assert match is not None
+    assert re.search(
+        rb'<button[^>]*\bdisabled\b[^>]*>\s*Delete',
+        match.group(),
+        re.DOTALL,
+    ) is not None

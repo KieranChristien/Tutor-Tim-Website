@@ -19,7 +19,7 @@ from web.services.admin.packages import (
     create_package,
     list_packages,
     set_package_active,
-    update_package,
+    update_package, delete_package, PackageActiveError, PackageRelationshipError,
 )
 
 
@@ -44,6 +44,7 @@ def _get_package_audit(action, package):
 # LISTING
 # ==================================================
 
+
 def test_list_packages_returns_packages_in_expected_order(
     package_factory,
     lesson_type_factory,
@@ -64,13 +65,57 @@ def test_list_packages_returns_packages_in_expected_order(
         is_active=False,
     )
 
-    packages = list_packages()
+    items = list_packages()
 
-    assert [package.name for package in packages] == [
+    assert [item.package.name for item in items] == [
         "Conversation",
         "Grammar",
         "Writing",
     ]
+
+    assert all(
+        item.has_student_packages is False
+            for item in items
+    )
+
+
+def test_list_packages_identifies_existing_student_packages(
+    package_factory,
+    student_package_factory,
+):
+    package_without_students = package_factory(
+        name="Available package",
+        is_active=False,
+    )
+    package_with_students = package_factory(
+        name="Previously purchased package",
+        is_active=False,
+    )
+
+    student_package_factory(
+        package=package_with_students,
+    )
+
+    items = list_packages()
+
+    items_by_package_id = {
+        item.package.id: item
+        for item in items
+    }
+
+    assert (
+            items_by_package_id[
+                package_without_students.id
+            ].has_student_packages
+            is False
+    )
+
+    assert (
+            items_by_package_id[
+                package_with_students.id
+            ].has_student_packages
+            is True
+    )
 
 
 # ==================================================
@@ -980,6 +1025,99 @@ def test_set_package_active_rejects_non_boolean_status(
             is_active=is_active,
             actor=admin,
         )
+
+
+# ==================================================
+# DELETION
+# ==================================================
+
+
+def test_delete_package_deletes_unused_inactive_package(
+    user_factory,
+    package_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    package = package_factory(
+        is_active=False,
+    )
+
+    package_id = package.id
+
+    deleted_id = delete_package(
+        package_id,
+        actor=admin,
+    )
+
+    assert deleted_id == package_id
+
+    assert db.session.get(
+        Package,
+        package_id,
+    ) is None
+
+    assert _get_package_audit(
+        "package.deleted",
+        package,
+    ) is not None
+
+
+def test_delete_package_rejects_active_package(
+    user_factory,
+    package_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    package = package_factory(
+        is_active=True,
+    )
+
+    with pytest.raises(PackageActiveError):
+        delete_package(
+            package.id,
+            actor=admin,
+        )
+
+    assert db.session.get(
+        Package,
+        package.id,
+    ) is not None
+
+
+def test_delete_package_rejects_existing_student_packages(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    package = package_factory(
+        is_active=False,
+    )
+
+    student_package_factory(
+        package=package,
+    )
+
+    with pytest.raises(PackageRelationshipError):
+        delete_package(
+            package.id,
+            actor=admin,
+        )
+
+    assert db.session.get(
+        Package,
+        package.id,
+    ) is not None
 
 
 # ==================================================

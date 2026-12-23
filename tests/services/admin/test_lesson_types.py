@@ -15,6 +15,9 @@ from web.services.admin.lesson_types import (
     list_lesson_types,
     set_lesson_type_active,
     update_lesson_type,
+    delete_lesson_type,
+    LessonTypeActiveError,
+    LessonTypeRelationshipError,
 )
 
 
@@ -41,24 +44,79 @@ def _get_audit_event(
 def test_list_lesson_types_returns_alphabetically(
     lesson_type_factory,
 ):
-    lesson_type_factory(
-        name="Writing",
-    )
-    lesson_type_factory(
-        name="Conversation",
-    )
+    lesson_type_factory(name="Writing")
+    lesson_type_factory(name="Conversation")
     lesson_type_factory(
         name="Grammar",
         is_active=False,
     )
 
-    lesson_types = list_lesson_types()
+    items = list_lesson_types()
 
-    assert [item.name for item in lesson_types] == [
-        "Conversation",
-        "Grammar",
-        "Writing",
-    ]
+    assert [
+               item.lesson_type.name
+               for item in items
+           ] == [
+               "Conversation",
+               "Grammar",
+               "Writing",
+           ]
+
+    assert all(
+        item.has_relationships is False
+            for item in items
+    )
+
+
+def test_list_lesson_types_identifies_existing_relationships(
+    lesson_type_factory,
+    package_factory,
+    lesson_factory,
+):
+    unused_type = lesson_type_factory(
+        name="Unused",
+        is_active=False,
+    )
+
+    type_with_package = lesson_type_factory(
+        name="Package relationship",
+        is_active=False,
+    )
+
+    type_with_lesson = lesson_type_factory(
+        name="Lesson relationship",
+        is_active=False,
+    )
+
+    package_factory(
+        lesson_type=type_with_package,
+    )
+
+    lesson_factory(
+        lesson_type=type_with_lesson,
+    )
+
+    items = list_lesson_types()
+
+    items_by_id = {
+        item.lesson_type.id: item
+        for item in items
+    }
+
+    assert (
+            items_by_id[unused_type.id].has_relationships
+            is False
+    )
+
+    assert (
+            items_by_id[type_with_package.id].has_relationships
+            is True
+    )
+
+    assert (
+            items_by_id[type_with_lesson.id].has_relationships
+            is True
+    )
 
 
 # ==================================================
@@ -542,6 +600,130 @@ def test_set_lesson_type_active_rejects_non_boolean_status(
             is_active=is_active,
             actor=admin,
         )
+
+
+# ==================================================
+# DELETION
+# ==================================================
+
+
+def test_delete_lesson_type_deletes_unused_inactive_type(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    lesson_type = lesson_type_factory(
+        is_active=False,
+    )
+
+    lesson_type_id = lesson_type.id
+
+    deleted_id = delete_lesson_type(
+        lesson_type_id,
+        actor=admin,
+    )
+
+    assert deleted_id == lesson_type_id
+
+    assert db.session.get(
+        LessonType,
+        lesson_type_id,
+    ) is None
+
+    assert _get_audit_event(
+        "lesson_type.deleted",
+        lesson_type,
+    ) is not None
+
+
+def test_delete_lesson_type_rejects_active_type(
+    user_factory,
+    lesson_type_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    lesson_type = lesson_type_factory(
+        is_active=True,
+    )
+
+    with pytest.raises(LessonTypeActiveError):
+        delete_lesson_type(
+            lesson_type.id,
+            actor=admin,
+        )
+
+    assert db.session.get(
+        LessonType,
+        lesson_type.id,
+    ) is not None
+
+
+def test_delete_lesson_type_rejects_existing_packages(
+    user_factory,
+    lesson_type_factory,
+    package_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    lesson_type = lesson_type_factory(
+        is_active=False,
+    )
+
+    package_factory(
+        lesson_type=lesson_type,
+        is_active=True,
+    )
+
+    with pytest.raises(LessonTypeRelationshipError):
+        delete_lesson_type(
+            lesson_type.id,
+            actor=admin,
+        )
+
+    assert db.session.get(
+        LessonType,
+        lesson_type.id,
+    ) is not None
+
+
+def test_delete_lesson_type_rejects_existing_lessons(
+    user_factory,
+    lesson_type_factory,
+    lesson_factory,
+):
+    admin = make_verified_user(
+        user_factory,
+        role=UserRole.ADMIN,
+    )
+
+    lesson_type = lesson_type_factory(
+        is_active=False,
+    )
+
+    lesson_factory(
+        lesson_type=lesson_type,
+    )
+
+    with pytest.raises(LessonTypeRelationshipError):
+        delete_lesson_type(
+            lesson_type.id,
+            actor=admin,
+        )
+
+    assert db.session.get(
+        LessonType,
+        lesson_type.id,
+    ) is not None
 
 
 # ==================================================
