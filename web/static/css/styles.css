@@ -1490,7 +1490,7 @@ p {
     grid-template-columns: 250px minmax(0, 1fr);
     width: 100%;
     max-width: var(--admin-max-width);
-    min-height: calc(100vh - 76px - 100px);
+    min-height: 100vh;
     margin: 0 auto;
 }
 
@@ -1511,12 +1511,23 @@ p {
    ============================================================ */
 
 .admin-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+
     display: flex;
     flex-direction: column;
     gap: 28px;
+
+    width: 100%;
+    height: 100vh;
+    overflow-y: auto;
+
     padding: 28px 18px;
     border-right: 1px solid var(--border-default);
     background: var(--surface-card);
+
+    overscroll-behavior: contain;
 }
 
 .admin-sidebar-brand h2 {
@@ -1527,6 +1538,37 @@ p {
 .admin-sidebar-nav {
     display: grid;
     gap: 26px;
+}
+
+/* ============================================================
+   Administrator mobile navigation
+   ============================================================ */
+
+.admin-menu-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 5px;
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    border: 1px solid var(--border-default);
+    border-radius: 12px;
+    background: var(--surface-card);
+    cursor: pointer;
+}
+
+.admin-menu-toggle span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--color-green-deep);
+}
+
+.admin-sidebar-backdrop {
+    display: none;
 }
 
 .admin-nav-section {
@@ -1959,15 +2001,27 @@ p {
 
 .admin-filter-form {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) 180px auto auto;
+    grid-template-columns: minmax(0, 1fr) 180px auto auto;
     align-items: end;
     gap: 12px;
+    width: 100%;
+    min-width: 0;
     margin-bottom: 24px;
+}
+
+.admin-filter-form > * {
+    min-width: 0;
 }
 
 .admin-filter-form .btn {
     min-height: 46px;
     white-space: nowrap;
+}
+
+@media (max-width: 1000px) {
+    .admin-filter-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 
@@ -2280,52 +2334,170 @@ p {
 
 /* ---------- Administrator tablet layout ---------- */
 
+/* ---------- Administrator mobile navigation ---------- */
+
+.admin-mobile-header {
+    display: none;
+}
+
+body.admin-menu-open {
+    overflow: hidden;
+}
+
+.admin-menu-close {
+    display: none;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border-default);
+    border-radius: 10px;
+    background: var(--surface-card);
+    color: var(--color-green-deep);
+    font-size: 1.5rem;
+    cursor: pointer;
+}
+
 @media (max-width: 900px) {
-    .admin-app {
-        grid-template-columns: 1fr;
-    }
 
-    .admin-sidebar {
-        gap: 14px;
-        padding: 18px;
-        border-right: 0;
-        border-bottom: 1px solid var(--border-default);
-    }
-
-    .admin-sidebar-brand {
-        display: none;
-    }
-
-    .admin-sidebar-nav {
+    .admin-mobile-header {
         display: flex;
-        gap: 16px;
-        overflow-x: auto;
-    }
-
-    .admin-nav-section {
-        display: flex;
-        flex: 0 0 auto;
         align-items: center;
+        justify-content: space-between;
+        flex-wrap: nowrap;
+        gap: 12px;
+
+        height: 64px;
+        min-height: 64px;
+        padding: 8px 18px;
+
+        box-sizing: border-box;
+        border-bottom: 1px solid var(--border-default);
+        background: var(--surface-card);
     }
 
-    .admin-nav-section h3 {
-        display: none;
-    }
-
-    .admin-nav-link {
+    .admin-mobile-header > span {
+        color: var(--color-green-deep);
+        font-weight: 600;
+        line-height: 1.2;
         white-space: nowrap;
     }
 
-    .admin-sidebar-footer {
-        display: flex;
-        flex-wrap: wrap;
-        margin-top: 0;
-        padding-top: 12px;
+    .admin-menu-toggle {
+        flex: 0 0 44px;
     }
 
-    .admin-topbar {
-        padding: 12px 20px;
+    .admin-sidebar-brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
     }
+
+    .admin-menu-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: none;
+    }
+}
+
+@media (max-width: 900px) {
+
+    .admin-app {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 64px minmax(0, 1fr);
+    }
+
+    .admin-mobile-header {
+        grid-row: 1;
+    }
+
+    .admin-workspace {
+        grid-row: 2;
+    }
+
+    .admin-sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 100;
+
+        display: flex;
+        flex-direction: column;
+
+        width: min(86vw, 320px);
+        height: 100vh;
+        height: 100dvh;
+        padding: 24px 18px;
+
+        overflow-y: auto;
+
+        border-right: 1px solid var(--border-default);
+        border-bottom: 0;
+
+        box-shadow: var(--shadow-md);
+
+        transform: translateX(-100%);
+        transition: transform var(--transition-base);
+    }
+
+    .admin-sidebar.is-open {
+        transform: translateX(0);
+    }
+
+    .admin-sidebar-brand {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .admin-menu-toggle {
+        display: inline-flex;
+        flex: none;
+    }
+
+    .admin-sidebar-nav {
+        display: grid;
+        gap: 26px;
+        overflow: visible;
+    }
+
+    .admin-nav-section {
+        display: grid;
+        gap: 5px;
+    }
+
+    .admin-nav-section h3 {
+        display: block;
+    }
+
+    .admin-nav-link {
+        white-space: normal;
+    }
+
+    .admin-sidebar-footer {
+        display: grid;
+        gap: 5px;
+        margin-top: auto;
+        padding-top: 20px;
+    }
+
+    .admin-sidebar-backdrop:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        z-index: 99;
+
+        display: block;
+
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        border: 0;
+
+        background: rgba(30, 42, 38, 0.45);
+        cursor: pointer;
+    }
+
 }
 
 /* ---------- Mobile ---------- */

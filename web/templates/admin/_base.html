@@ -10,20 +10,48 @@
 
 {% endblock %}
 
+{% block site_header %}
+
+{% endblock %}
 
 {% block main %}
 
 <div class="admin-app">
 
-    <aside class="admin-sidebar">
+    <div class="admin-mobile-header">
+
+        <span>Administration</span>
+
+        <button
+                class="admin-menu-toggle"
+                type="button"
+                aria-label="Open administration menu"
+                aria-controls="admin-sidebar"
+                aria-expanded="false"
+        >
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+
+    </div>
+
+    <aside class="admin-sidebar" id="admin-sidebar">
 
         <div class="admin-sidebar-brand">
 
-            <span class="eyebrow">
-                Workspace
-            </span>
+            <div>
+                <span class="eyebrow">Workspace</span>
+                <h2>Administration</h2>
+            </div>
 
-            <h2>Administration</h2>
+            <button
+                    class="admin-menu-close"
+                    type="button"
+                    aria-label="Close administration menu"
+            >
+                &times;
+            </button>
 
         </div>
 
@@ -174,13 +202,6 @@
             </a>
 
             <a
-                    href="{{ url_for('auth.reauthenticate') }}"
-                    class="admin-nav-link"
-            >
-                Account security
-            </a>
-
-            <a
                     href="{{ url_for('main.home') }}"
                     class="admin-nav-link"
             >
@@ -192,30 +213,15 @@
     </aside>
 
 
+    <button
+            class="admin-sidebar-backdrop"
+            type="button"
+            aria-label="Close administration menu"
+            hidden
+    ></button>
+
+
     <div class="admin-workspace">
-
-        <header class="admin-topbar">
-
-            <div>
-                <span class="admin-topbar-label">
-                    Administrator workspace
-                </span>
-            </div>
-
-            <div class="admin-user-info">
-
-                <span class="admin-user-name">
-                    {{ current_user.name }}
-                </span>
-
-                <span class="admin-user-role">
-                    Administrator
-                </span>
-
-            </div>
-
-        </header>
-
 
         <div class="admin-content">
 
@@ -229,4 +235,11 @@
 
 </div>
 
+{% endblock %}
+
+{% block scripts %}
+<script
+        src="{{ url_for('static', filename='js/admin.js') }}"
+        defer
+></script>
 {% endblock %}
