@@ -233,6 +233,47 @@
 
     </div>
 
+    <dialog
+            id="admin-confirm-dialog"
+            class="admin-confirm-dialog"
+            aria-labelledby="admin-confirm-title"
+            aria-describedby="admin-confirm-message"
+    >
+        <div class="admin-confirm-dialog-content">
+
+            <p class="eyebrow">Confirm action</p>
+
+            <h2 id="admin-confirm-title">
+                Confirm deletion
+            </h2>
+
+            <p id="admin-confirm-message">
+                Are you sure you want to delete this item?
+            </p>
+
+            <div class="admin-confirm-dialog-actions">
+
+                <button
+                        type="button"
+                        class="btn btn-ghost"
+                        data-confirm-cancel
+                >
+                    Cancel
+                </button>
+
+                <button
+                        type="button"
+                        class="btn btn-danger"
+                        data-confirm-accept
+                >
+                    Delete
+                </button>
+
+            </div>
+
+        </div>
+    </dialog>
+
 </div>
 
 {% endblock %}

@@ -333,6 +333,9 @@ has_student_packages=False
                 'admin.delete_package',
                 package_id=package.id
                 ) }}"
+                data-confirm-title="Delete package?"
+                data-confirm-message="Delete {{ package.name }}? This action cannot be undone."
+                data-confirm-label="Delete package"
         >
             {{ delete_form.hidden_tag() }}
 
@@ -482,13 +485,15 @@ has_relationships=False
 
         {% endif %}
 
-
         <form
                 method="post"
                 action="{{ url_for(
                     'admin.delete_lesson_type',
                     lesson_type_id=lesson_type.id
                 ) }}"
+                data-confirm-title="Delete lesson type?"
+                data-confirm-message="Delete {{ lesson_type.name }}? This action cannot be undone."
+                data-confirm-label="Delete lesson type"
         >
 
             {{ delete_form.hidden_tag() }}
