@@ -79,7 +79,7 @@ def test_confirm_payment_rejects_blank_provider_reference(
 ):
     student_package = student_package_factory()
     payment = payment_factory(student_package=student_package)
-    with pytest.raises(ValueError, match="provider payment reference"):
+    with pytest.raises(ValueError, match="A valid provider reference is required."):
         confirm_payment_success(
             payment_id=payment.id, provider_reference="   ", idempotency_key="key",
         )
@@ -88,7 +88,9 @@ def test_confirm_payment_rejects_blank_provider_reference(
 def test_failure_records_reason_without_granting_credits(
     student_package_factory, payment_factory,
 ):
-    student_package = student_package_factory()
+    student_package = student_package_factory(
+        status=StudentPackageStatus.PENDING_PAYMENT,
+    )
     payment = payment_factory(student_package=student_package)
     result = record_payment_failure(
         payment_id=payment.id,
@@ -100,6 +102,7 @@ def test_failure_records_reason_without_granting_credits(
     assert result.provider_reference == "provider-fail-1"
     assert result.paid_at is None
     assert student_package.credits_remaining == 0
+    assert student_package.status == StudentPackageStatus.UNSUCCESSFUL_PAYMENT
     assert db.session.scalar(select(func.count()).select_from(CreditTransaction)) == 0
 
 
@@ -122,14 +125,24 @@ def test_cancel_pending_payment_records_cancellation(
     payment_factory,
     student_package_factory,
 ):
-    payment = payment_factory(student_package=student_package_factory())
+    student_package = student_package_factory(
+        status=StudentPackageStatus.PENDING_PAYMENT,
+    )
+    payment = payment_factory(
+        student_package=student_package
+    )
+
     result = record_payment_cancellation(
         payment_id=payment.id,
         reason="Customer changed mind",
     )
+
     assert result.status == PaymentStatus.CANCELLED
     assert result.failure_reason == "Customer changed mind"
     assert result.paid_at is None
+
+    assert student_package.status == StudentPackageStatus.UNSUCCESSFUL_PAYMENT
+    assert student_package.credits_remaining == 0
 
 
 def test_cancelled_payment_cannot_be_marked_successful(

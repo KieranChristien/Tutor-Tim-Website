@@ -91,10 +91,11 @@ _ALLOWED_OPERATIONS_BY_SOURCE = {
     },
 }
 
-_PENDING_OR_REFUNDED_STATUSES = {
+_ZERO_CREDIT_LOCKED_STATUSES = {
     StudentPackageStatus.PENDING_PAYMENT,
     StudentPackageStatus.PENDING_ACTIVATION,
     StudentPackageStatus.REFUNDED,
+    StudentPackageStatus.UNSUCCESSFUL_PAYMENT,
 }
 
 _LESSON_OPERATIONS = {
@@ -243,10 +244,11 @@ def _get_current_package_status(
     if bool(package.status == StudentPackageStatus.PENDING_REFUND):
         return StudentPackageStatus.PENDING_REFUND
 
-    if package.status in _PENDING_OR_REFUNDED_STATUSES:
+    if package.status in _ZERO_CREDIT_LOCKED_STATUSES:
         if ledger_balance != 0:
             raise CreditBalanceInvariantError(
-                "A pending-payment or refunded package contains ledger credits.",
+                "A pending, unsuccessful-payment or refunded package contains ledger "
+                "credits.",
             )
 
         return package.status
@@ -272,10 +274,11 @@ def _reconcile_package_from_ledger(
         package.credits_remaining = balance
         return balance
 
-    if package.status in _PENDING_OR_REFUNDED_STATUSES:
+    if package.status in _ZERO_CREDIT_LOCKED_STATUSES:
         if balance != 0:
             raise CreditBalanceInvariantError(
-                "A pending-payment or refunded package contains ledger credits.",
+                "A pending, unsuccessful-payment or refunded package contains ledger "
+                "credits.",
             )
 
     else:
@@ -668,7 +671,7 @@ def apply_credit_change(
 
     # Keep cached balance/status consistent before validating the change.
     package.credits_remaining = current_balance
-    if package.status not in _PENDING_OR_REFUNDED_STATUSES:
+    if package.status not in _ZERO_CREDIT_LOCKED_STATUSES:
         package.status = current_status
 
     # ------------------------------------------------------------------
@@ -926,11 +929,12 @@ def apply_credit_change(
             )
 
         if (
-                current_status in _PENDING_OR_REFUNDED_STATUSES
+                current_status in _ZERO_CREDIT_LOCKED_STATUSES
                 or current_status == StudentPackageStatus.PENDING_REFUND
         ):
             raise PackageNotAvailableError(
-                "A pending-payment or refunded package cannot be adjusted.",
+                "A pending, unsuccessful-payment, refund-pending or refunded "
+                "package cannot be adjusted.",
             )
 
         # A positive manual grant increases lifetime granted credits. A

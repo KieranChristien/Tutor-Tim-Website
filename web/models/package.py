@@ -36,6 +36,7 @@ class StudentPackageStatus(StrEnum):
 
     PENDING_PAYMENT = "pending_payment"
     PENDING_ACTIVATION = "pending_activation"
+    UNSUCCESSFUL_PAYMENT = "unsuccessful_payment"
 
     PENDING_REFUND = "pending_refund"
     REFUNDED = "refunded"
@@ -250,7 +251,8 @@ class StudentPackage(db.Model):
                 status IN (
                     '{StudentPackageStatus.PENDING_PAYMENT.value}',
                     '{StudentPackageStatus.PENDING_ACTIVATION.value}',
-                    '{StudentPackageStatus.REFUNDED.value}'
+                    '{StudentPackageStatus.REFUNDED.value}',
+                    '{StudentPackageStatus.UNSUCCESSFUL_PAYMENT.value}'
                 )
                 AND credits_remaining = 0
             )
@@ -266,14 +268,20 @@ class StudentPackage(db.Model):
             postgresql_where=text(
                 f"""
             is_one_time IS TRUE
-            AND status <> '{StudentPackageStatus.REFUNDED.value}'
-            """
+            AND status NOT IN (
+            '{StudentPackageStatus.REFUNDED.value}',
+            '{StudentPackageStatus.UNSUCCESSFUL_PAYMENT.value}'
+            )
+            """,
             ),
             sqlite_where=text(
                 f"""
             is_one_time IS TRUE
-            AND status <> '{StudentPackageStatus.REFUNDED.value}'
-            """
+            AND status NOT IN (
+            '{StudentPackageStatus.REFUNDED.value}',
+            '{StudentPackageStatus.UNSUCCESSFUL_PAYMENT.value}'
+            )
+            """,
             ),
         ),
     )

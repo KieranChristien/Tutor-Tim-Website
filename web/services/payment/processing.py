@@ -20,6 +20,72 @@ class PaymentProcessingError(Exception):
     """Base exception for payment processing."""
 
 
+def _lock_payment_and_student_package(
+    payment_id: int,
+) -> tuple[Payment, StudentPackage]:
+    """
+    Load and lock a payment and its associated student package.
+
+    Locks StudentPackage before Payment to maintain a consistent lock order
+    across payment processing operations.
+    """
+
+    # Read the payment first to establish its associated student package ID.
+    # This is a preliminary, non-locking lookup.
+    payment_snapshot = db.session.get(Payment, payment_id)
+
+    if payment_snapshot is None:
+        raise PaymentProcessingError("The payment could not be found.")
+
+    # Lock the student package first.
+    package = db.session.scalar(
+        select(StudentPackage)
+        .where(
+            StudentPackage.id == payment_snapshot.student_package_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True),
+    )
+
+    if package is None:
+        raise PaymentProcessingError("The student package could not be found.")
+
+    # Lock and refresh the payment second.
+    payment = db.session.scalar(
+        select(Payment)
+        .where(Payment.id == payment_id)
+        .with_for_update()
+        .execution_options(populate_existing=True),
+    )
+
+    if payment is None:
+        raise PaymentProcessingError("The payment could not be found.")
+
+    if payment.student_package_id != package.id:
+        raise PaymentProcessingError(
+            "The payment/package relationship is invalid.",
+        )
+
+    return payment, package
+
+
+def _normalize_provider_reference(
+    provider_reference: str,
+):
+    if not isinstance(provider_reference, str):
+        raise ValueError("provider_reference must be a string.")
+
+    provider_reference = provider_reference.strip()
+
+    if (
+            not provider_reference
+            or len(provider_reference) > 255
+    ):
+        raise ValueError("A valid provider reference is required.")
+
+    return provider_reference
+
+
 def confirm_payment_success(
     *,
     payment_id: int,
@@ -40,40 +106,9 @@ def confirm_payment_success(
     The caller owns the transaction. This function never commits.
     """
 
-    if not provider_reference or not provider_reference.strip():
-        raise ValueError("A provider payment reference is required.")
+    provider_reference = _normalize_provider_reference(provider_reference)
 
-    # Establish the package ID, then lock in the consistent order:
-    # StudentPackage -> Payment.
-    payment_snapshot = db.session.get(Payment, payment_id)
-
-    if payment_snapshot is None:
-        raise PaymentProcessingError("The payment could not be found.")
-
-    package = db.session.scalar(
-        select(StudentPackage)
-        .where(
-            StudentPackage.id == payment_snapshot.student_package_id,
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True),
-    )
-
-    if package is None:
-        raise PaymentProcessingError("The student package could not be found.")
-
-    payment = db.session.scalar(
-        select(Payment)
-        .where(Payment.id == payment_id)
-        .with_for_update()
-        .execution_options(populate_existing=True),
-    )
-
-    if payment is None:
-        raise PaymentProcessingError("The payment could not be found.")
-
-    if payment.student_package_id != package.id:
-        raise PaymentProcessingError("The payment/package relationship is invalid.")
+    payment, package = _lock_payment_and_student_package(payment_id)
 
     if payment.provider_reference not in {None, provider_reference}:
         raise PaymentProcessingError(
@@ -189,15 +224,10 @@ def record_payment_failure(
     ):
         raise ValueError("A valid payment failure reason is required.")
 
-    payment = db.session.scalar(
-        select(Payment)
-        .where(Payment.id == payment_id)
-        .with_for_update()
-        .execution_options(populate_existing=True),
-    )
+    if provider_reference is not None:
+        provider_reference = _normalize_provider_reference(provider_reference)
 
-    if payment is None:
-        raise PaymentProcessingError("The payment could not be found.")
+    payment, package = _lock_payment_and_student_package(payment_id)
 
     if payment.status in {
         PaymentStatus.SUCCEEDED,
@@ -208,6 +238,22 @@ def record_payment_failure(
         return payment
 
     if payment.status == PaymentStatus.CANCELLED:
+        return payment
+
+    if payment.status == PaymentStatus.FAILED:
+        if package.status != StudentPackageStatus.UNSUCCESSFUL_PAYMENT:
+            raise PaymentProcessingError(
+                "The failed payment's student package has an invalid status.",
+            )
+
+        if (
+                provider_reference is not None
+                and payment.provider_reference not in {None, provider_reference}
+        ):
+            raise PaymentProcessingError(
+                "The provider reference does not match this payment.",
+            )
+
         return payment
 
     if payment.status not in {
@@ -226,6 +272,11 @@ def record_payment_failure(
             "The provider reference does not match this payment.",
         )
 
+    if package.status != StudentPackageStatus.PENDING_PAYMENT:
+        raise PaymentProcessingError(
+            "The student package is not awaiting payment.",
+        )
+
     if provider_reference is not None:
         payment.provider_reference = provider_reference
 
@@ -233,11 +284,14 @@ def record_payment_failure(
     payment.failure_reason = failure_reason.strip()
     payment.paid_at = None
 
+    # The acquisition is now terminal and no longer reserves a one-time package.
+    package.status = StudentPackageStatus.UNSUCCESSFUL_PAYMENT
+
     enqueue_outbox_event(
         "payment.failed",
         {
             "payment_id": payment.id,
-            "student_package_id": payment.student_package_id,
+            "student_package_id": package.id,
             "failure_reason": payment.failure_reason,
         },
         event_key=f"payment:{payment.id}:failed",
@@ -255,15 +309,7 @@ def record_payment_cancellation(
 ) -> Payment:
     """Record a provider-confirmed cancellation of an unpaid payment."""
 
-    payment = db.session.scalar(
-        select(Payment)
-        .where(Payment.id == payment_id)
-        .with_for_update()
-        .execution_options(populate_existing=True),
-    )
-
-    if payment is None:
-        raise PaymentProcessingError("The payment could not be found.")
+    payment, package = _lock_payment_and_student_package(payment_id)
 
     if payment.status in {
         PaymentStatus.SUCCEEDED,
@@ -275,6 +321,11 @@ def record_payment_cancellation(
         )
 
     if payment.status == PaymentStatus.CANCELLED:
+        if package.status != StudentPackageStatus.UNSUCCESSFUL_PAYMENT:
+            raise PaymentProcessingError(
+                "The cancelled payment's student package has an invalid status.",
+            )
+
         return payment
 
     if payment.status not in {
@@ -285,6 +336,11 @@ def record_payment_cancellation(
             "The payment cannot be cancelled from its current state.",
         )
 
+    if package.status != StudentPackageStatus.PENDING_PAYMENT:
+        raise PaymentProcessingError(
+            "The student package is not awaiting payment.",
+        )
+
     payment.status = PaymentStatus.CANCELLED
     payment.failure_reason = (
         reason.strip()[:4000]
@@ -293,11 +349,14 @@ def record_payment_cancellation(
     )
     payment.paid_at = None
 
+    # Release the one-time package acquisition.
+    package.status = StudentPackageStatus.UNSUCCESSFUL_PAYMENT
+
     enqueue_outbox_event(
         "payment.cancelled",
         {
             "payment_id": payment.id,
-            "student_package_id": payment.student_package_id,
+            "student_package_id": package.id,
             "reason": payment.failure_reason,
         },
         event_key=f"payment:{payment.id}:cancelled",

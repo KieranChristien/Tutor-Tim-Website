@@ -208,7 +208,12 @@ def claim_free_package(
                 StudentPackage.student_id == student.id,
                 StudentPackage.package_id == package.id,
                 StudentPackage.is_one_time.is_(True),
-                StudentPackage.status != StudentPackageStatus.REFUNDED,
+                StudentPackage.status.not_in(
+                    (
+                        StudentPackageStatus.REFUNDED,
+                        StudentPackageStatus.UNSUCCESSFUL_PAYMENT,
+                    ),
+                ),
             ).limit(1),
         )
 

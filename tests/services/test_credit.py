@@ -303,3 +303,41 @@ def test_credit_service_does_not_commit_caller_transaction(
     )
     db.session.rollback()
     assert db.session.scalar(select(func.count()).select_from(CreditTransaction)) == 0
+
+
+def test_unsuccessful_payment_package_cannot_receive_manual_adjustment(
+    user_factory,
+    package_factory,
+    student_package_factory,
+):
+    student = user_factory()
+    admin = user_factory(role=UserRole.ADMIN)
+    package = package_factory()
+
+    student_package = student_package_factory(
+        student=student,
+        package=package,
+        status=StudentPackageStatus.UNSUCCESSFUL_PAYMENT,
+        credits_remaining=0,
+    )
+
+    with pytest.raises(
+            PackageNotAvailableError,
+            match="unsuccessful-payment",
+    ):
+        apply_credit_change(
+            student_package.id,
+            amount=1,
+            transaction_type=CreditTransactionType.MANUAL,
+            idempotency_key="unsuccessful-package-adjustment",
+            description="Attempted manual credit adjustment",
+            source=CreditTransactionSource.ADMIN,
+            created_by_id=admin.id,
+        )
+
+    assert student_package.status == StudentPackageStatus.UNSUCCESSFUL_PAYMENT
+    assert student_package.credits_remaining == 0
+
+    assert db.session.scalar(
+        select(func.count()).select_from(CreditTransaction),
+    ) == 0

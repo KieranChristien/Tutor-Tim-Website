@@ -191,7 +191,7 @@ class Payment(db.Model):
                 """,
             ),
             sqlite_where=text(
-                """
+                f"""
                 status IN (
                     '{PaymentStatus.PENDING.value}',
                     '{PaymentStatus.PROCESSING.value}',

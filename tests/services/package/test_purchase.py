@@ -15,6 +15,10 @@ from web.services.package.purchase import (
     PackageUnavailableError,
     create_package_purchase, OneTimePackageAlreadyPurchasedError,
 )
+from web.services.payment.processing import (
+    record_payment_cancellation,
+    record_payment_failure,
+)
 
 
 def test_create_purchase_creates_pending_package_payment_and_event(
@@ -425,3 +429,65 @@ def test_recurring_package_can_be_purchased_multiple_times(
     )
 
     assert first.id != second.id
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    ["failure", "cancellation"],
+)
+def test_unsuccessful_one_time_purchase_can_be_retried(
+    user_factory,
+    package_factory,
+    outcome,
+):
+    student = user_factory()
+
+    package = package_factory(
+        is_one_time=True,
+        price=Decimal("350.00"),
+    )
+
+    # First purchase attempt.
+    first_student_package, first_payment = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="one-time-first-attempt",
+    )
+
+    assert first_student_package.status == StudentPackageStatus.PENDING_PAYMENT
+
+    # The provider confirms a terminal outcome.
+    if outcome == "failure":
+        record_payment_failure(
+            payment_id=first_payment.id,
+            failure_reason="Card declined",
+            provider_reference="failed-reference",
+        )
+    else:
+        record_payment_cancellation(
+            payment_id=first_payment.id,
+            reason="Customer cancelled checkout",
+        )
+
+    assert (
+            first_student_package.status
+            == StudentPackageStatus.UNSUCCESSFUL_PAYMENT
+    )
+
+    # The student can now create a new purchase attempt.
+    second_student_package, second_payment = create_package_purchase(
+        student_id=student.id,
+        package_id=package.id,
+        provider="payfast",
+        method="hosted_checkout",
+        idempotency_key="one-time-second-attempt",
+    )
+
+    assert second_student_package.id != first_student_package.id
+    assert second_payment.id != first_payment.id
+
+    assert second_student_package.status == StudentPackageStatus.PENDING_PAYMENT
+    assert second_student_package.credits_remaining == 0
+    assert second_payment.status == PaymentStatus.PENDING
