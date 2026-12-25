@@ -1,296 +1,718 @@
-# Tutor Tim Website: Final Development Roadmap
+# Tutor Tim Website: Updated Development Roadmap
 
-**Snapshot date:** 17 December 2026  
+**Snapshot date:** 25 December 2026  
 **Repository:** https://github.com/KieranChristien/Tutor-Tim-Website  
 **Branch reviewed:** `master`  
-**Latest reviewed commit:** [`c96196c14f82a3d16c183a2f7d464bd7d25133c3`](https://github.com/KieranChristien/Tutor-Tim-Website/commit/c96196c14f82a3d16c183a2f7d464bd7d25133c3): `Refine lesson type management.`  
-**Latest CI run:** [Run #58](https://github.com/KieranChristien/Tutor-Tim-Website/actions/runs/50139272255): successful against the latest reviewed commit.
+**Latest reviewed commit:** [
+`ef75ef35`](https://github.com/KieranChristien/Tutor-Tim-Website/commit/ef75ef35c9da78218f03a714f0db21ac19a032e3) — Add
+btree_gist to initial migration.  
+**Latest CI run:** [Run #89](https://github.com/KieranChristien/Tutor-Tim-Website/actions/runs/51642605953) —
+Successful.
 
-This roadmap reflects the repository as it stood on the snapshot date. It separates implemented foundations from complete application workflows and from features that still require external-service or production verification.
+This roadmap reflects the current implementation and distinguishes completed functionality from remaining integrations,
+operational workflows, and production-readiness requirements.
 
 ## Status key
 
-- [x] Implemented and covered by the current automated test suite / successful CI where applicable.
-- [~] Partially implemented; integration, user-facing workflow, specific tests, or operational verification remains.
+- [x] Implemented and covered by automated tests.
+- [~] Partially implemented; integration, additional testing, or operational verification remains.
 - [ ] Not implemented.
-- [!] A product, security, or architecture decision is still required.
+- [!] A product, security, or architectural decision is required.
 
 ## Current project position
 
-Tutor Tim has a substantial backend and security foundation and has begun moving into the administrator application. It is no longer accurate to describe the project as having no admin interface: the protected admin dashboard, administrator account settings, student management, and lesson-type management are now implemented.
+Tutor Tim now has a substantial backend, authentication and security foundation, and a functioning administrator
+application.
 
-The application is **not yet an operational end-to-end tutoring platform**. The main remaining work is package and availability administration, Google Calendar integration, a complete booking lifecycle, student lesson management, and provider-facing checkout/payment integration.
+The administrator can manage students, lesson types, and packages, including creation, editing, activation,
+deactivation, and appropriately restricted deletion.
+
+The application also has core payment processing, refund handling, a credit ledger, notification infrastructure, and
+scheduling data models.
+
+However, **Tutor Tim is not yet a complete end-to-end tutoring platform.**
+
+The largest remaining areas are:
+
+1. Availability administration and tutor scheduling settings.
+2. Google Calendar integration.
+3. Complete availability calculations and lesson booking.
+4. Student dashboard and lesson management.
+5. Payment-provider checkout and webhook integration.
+6. Administrative operational tools.
+7. Production deployment and verification.
 
 ### Verified engineering baseline
 
 - [x] Flask application factory and extension initialisation.
-- [x] SQLAlchemy models, relationships, PostgreSQL-specific integrity constraints, and migration history.
-- [x] CI runs against PostgreSQL 16.
-- [x] CI verifies migrations using `flask db upgrade`, `flask db current`, and `flask db check`.
-- [x] CI runs the full automated test suite and enforces a minimum coverage threshold of 80%.
-- [x] Latest CI run #58 completed successfully against commit `c96196c` on 17 December 2026. The migration-verification and automated-test steps both passed.
-- [~] A successful CI run verifies the current automated suite; it does not replace staging tests of Mailjet, Google Calendar, payment-provider behaviour, or production operations.
-- [ ] Test migration downgrade/rollback paths where safe and document migrations that cannot be reversed.
-- [ ] Document and rehearse the production migration, backup, and restore procedures.
+- [x] Centralised application configuration.
+- [x] SQLAlchemy models and relationships.
+- [x] PostgreSQL-specific integrity and exclusion constraints.
+- [x] Database migration and schema validation in CI.
+- [x] PostgreSQL integration tests.
+- [x] GitHub Actions automated testing.
+- [x] Automated test coverage threshold of 80%.
+- [x] Latest CI run #89 completed successfully on 24 December 2026.
+- [x] Latest test results: 757 passed.
+- [x] Latest coverage: 86.33%.
+- [x] `flask db upgrade` succeeds against a clean database.
+- [x] `flask db check` reports no missing schema operations.
+- [x] Centralised application logging with configurable log levels.
+- [x] UTC timestamps in application logs.
+- [x] Request correlation IDs and `X-Request-ID` response headers.
+- [x] Global response security headers.
+- [x] SQLAlchemy parameter hiding in logs.
+- [x] Dedicated logging and request-hook tests.
+
+### Remaining engineering work
+
+- [!] Establish migration compatibility for databases that have applied the previous migration history. The new
+  consolidated initial migration works on a fresh database, but the previous migration revisions have been removed.
+- [ ] Document migration and database upgrade procedures.
+- [ ] Test migration downgrade and rollback paths where appropriate.
+- [ ] Document and rehearse backup and restoration procedures.
+- [ ] Address WTForms tuple-choice deprecation warnings before upgrading to WTForms 3.4.
+- [ ] Review application logging for accidental sensitive-information exposure.
+- [ ] Configure production error reporting, monitoring, and alerting.
+
+---
 
 ## Phase 1: Account and authentication experience
 
-**Current state: Core authentication, account self-service, recovery, and first-administrator provisioning are implemented. Remaining work is operational verification and policy decisions.**
+**Current state: Core authentication, account management, recovery, and administrator provisioning are implemented.**
 
 ### Completed
 
 - [x] Student registration and account creation.
 - [x] Password hashing using Werkzeug's scrypt configuration.
-- [x] Login and logout routes, safe post-login redirects, and session freshness tracking.
-- [x] Email verification using expiring, single-use, hashed tokens.
-- [x] Forgot-password and password-reset flows.
-- [x] Password-reset tokens are purpose-specific, expiring, single-use, and stored hashed.
-- [x] Login, verification, and password-reset rate limits with non-enumerating responses where appropriate.
+- [x] Login and logout functionality.
+- [x] Safe post-login redirects.
+- [x] Fresh authentication tracking.
+- [x] Email verification using hashed, expiring, single-use tokens.
+- [x] Forgot-password and password-reset workflows.
+- [x] Purpose-specific authentication tokens.
+- [x] Authentication rate limiting.
+- [x] Registration rate limiting.
 - [x] Global CSRF protection.
-- [x] Session checks tied to the password hash and session version.
-- [x] Authentication audit events and failure handling.
-- [x] Student account page with name and timezone updates.
-- [x] Password change requires a fresh login and confirmation of the current password.
-- [x] Password changes invalidate other sessions, revoke outstanding authentication tokens, preserve the current session, and queue a security notification.
-- [x] Email change requires fresh authentication and the current password.
-- [x] Email-change confirmation uses a time-limited, single-use token.
-- [x] Email-change security notification is sent to the original address, with a recovery link.
-- [x] Email-change recovery restores the original verified email, invalidates sessions and relevant tokens, and requires a password reset.
-- [x] Password-reset completion clears the mandatory-reset flag and invalidates existing sessions and outstanding authentication tokens.
-- [x] Transactional notification/outbox foundations, the authentication-email worker, and the Mailjet sender are implemented.
-- [x] A CLI first-administrator provisioning script exists at `scripts/provision_admin.py`. It promotes only an existing active, verified student account, prevents a second first-admin provisioning, uses a PostgreSQL advisory lock, invalidates existing sessions, and writes a system audit event. Public registration does not grant administrator access.
-- [x] The password-change security email now points to `/account-recovery` and explains that a password-reset link will be sent.
-- [x] Automated tests cover the authentication and account-security flows.
+- [x] Session invalidation using password-hash fingerprints and session versions.
+- [x] Authentication audit events.
+- [x] Student account management.
+- [x] Student name and timezone updates.
+- [x] Password changes requiring fresh authentication and the current password.
+- [x] Password changes invalidate other sessions and outstanding tokens.
+- [x] Email changes requiring fresh authentication and the current password.
+- [x] Email-change confirmation.
+- [x] Security notifications sent to the original email address.
+- [x] Original email recovery following unauthorised changes.
+- [x] Mandatory password reset following email-change recovery.
+- [x] Transactional notification/outbox infrastructure.
+- [x] Mailjet sender and authentication-email worker.
+- [x] CLI first-administrator provisioning.
+- [x] First-administrator provisioning protected against duplicate provisioning.
+- [x] Automated authentication and security tests.
 
 ### Remaining
 
-- [~] `/account-recovery` is currently a contextual entry point to the same password-reset request handler used by `/forgot-password`. Decide whether this is sufficient for compromised-account recovery or whether a fuller process is needed, especially when a user has lost access to their registered email address.
-- [ ] Define session lifetime, renewal, and reauthentication policy for sensitive actions.
-- [ ] Define account deletion, deactivation, and anonymisation behaviour while preserving historical lesson, payment, and audit records.
-- [ ] Test real Mailjet delivery in a staging environment, including domain authentication, delivery failures, retries, and security-notification destinations.
+- [~] Review `/account-recovery` and determine whether it sufficiently handles compromised accounts and loss of access
+  to registered email addresses.
+- [ ] Define session lifetime, renewal, and reauthentication policies.
+- [ ] Define account deletion, deactivation, and anonymisation workflows.
+- [ ] Test real Mailjet delivery in staging.
+- [ ] Test notification delivery failures, retry handling, and security-notification destinations.
 
-**Exit criteria:** A student can register, verify an email address, sign in, manage their profile, change their password and email address, recover from an unauthorised email change, request a password reset, and sign out. The first administrator can be provisioned safely without a public admin-registration path. Authentication emails have been tested outside the CI environment.
+**Exit criteria:** Students can safely register, authenticate, manage their accounts, change security information, and
+recover from unauthorised account changes. Authentication emails have been verified outside CI.
+
+---
 
 ## Phase 2: Administrator application
 
-**Current state: The admin foundation, student management, and lesson-type management are implemented. Package, availability, lesson, credit, and operational administration remain.**
+**Current state: Administrator dashboard, student management, lesson-type management, and package management are
+implemented.**
 
 ### Completed
 
-- [x] Reusable role-based authorisation decorators, including fresh-authentication requirements.
-- [x] Protected admin blueprint and dashboard.
-- [x] Dashboard metrics for active students, upcoming booked lessons, active lesson types, and active packages.
-- [x] Administrator account settings for profile name and timezone.
-- [x] Student directory with name/email/phone search, account-status filtering, and pagination.
-- [x] Student detail page with lesson and package counts.
-- [x] Student activation/deactivation with a required reason and fresh authentication.
-- [x] Student status changes invalidate existing sessions, revoke outstanding authentication tokens, and write an audit event including the reason.
-- [x] Lesson-type directory, creation, editing, activation, and deactivation.
-- [x] Lesson-type validation covers name, description, duration, and booking slot interval.
-- [x] Lesson-type changes are audited. Deactivation preserves lesson/package history rather than deleting related records.
-- [x] Lesson-type service methods leave commit ownership with the caller and use appropriate flushing/locking behaviour.
-- [x] Admin templates and sidebar navigation are implemented for students and lesson types.
-- [x] Service and route tests exist for student and lesson-type administration.
+#### Administrator foundation
+
+- [x] Role-based authorisation decorators.
+- [x] Fresh-authentication requirements for sensitive administrative actions.
+- [x] Protected administrator blueprint.
+- [x] Administrator dashboard.
+- [x] Dashboard metrics for active students, upcoming lessons, lesson types, and packages.
+- [x] Administrator account settings.
+- [x] Responsive administration layout.
+- [x] Responsive sidebar navigation.
+- [x] Administration navigation organised by workspace and configuration.
+- [x] Administrator deletion confirmation dialog.
+
+#### Student management
+
+- [x] Student directory.
+- [x] Student search by name, email, and telephone number.
+- [x] Student account-status filtering.
+- [x] Student pagination.
+- [x] Student detail pages.
+- [x] Student lesson and package counts.
+- [x] Student activation and deactivation.
+- [x] Mandatory reason for student status changes.
+- [x] Fresh authentication for status changes.
+- [x] Session invalidation and token revocation after status changes.
+- [x] Audit events for student administration.
+- [x] Student service and route tests.
+
+#### Lesson-type management
+
+- [x] Lesson-type directory.
+- [x] Lesson-type creation.
+- [x] Lesson-type editing.
+- [x] Lesson-type activation and deactivation.
+- [x] Name and description validation.
+- [x] Lesson duration validation.
+- [x] Booking slot interval validation.
+- [x] Lesson-type audit events.
+- [x] Appropriate database locking.
+- [x] Database unique-name error handling.
+- [x] Tests for database-level unique-name and unrelated integrity errors.
+- [x] Relationship-aware deletion controls.
+- [x] Deletion restricted to inactive lesson types without existing relationships.
+- [x] Deletion tests covering associated packages and lessons.
+
+#### Package management
+
+- [x] Package directory.
+- [x] Package creation.
+- [x] Package editing.
+- [x] Package activation and deactivation.
+- [x] Package lesson-type association.
+- [x] Package name validation and uniqueness.
+- [x] Package description validation.
+- [x] Package lesson-count validation.
+- [x] Decimal price validation.
+- [x] Currency validation.
+- [x] Package display labels.
+- [x] Ideal-for descriptions.
+- [x] Recommended-pace descriptions.
+- [x] One-time acquisition configuration.
+- [x] Audit events for package administration.
+- [x] Appropriate lesson-type/package locking order.
+- [x] Inactive lesson types cannot receive newly activated packages.
+- [x] Existing student-package history is preserved when packages change.
+- [x] Database unique-name error handling.
+- [x] Tests for database integrity errors.
+- [x] Relationship-aware package deletion controls.
+- [x] Deletion restricted to inactive packages without student-package history.
+- [x] Package deletion confirmation.
+- [x] Tests covering package deletion restrictions.
+- [x] Optimised listing queries for package relationship information.
+- [x] Package lesson-type information restricted to the administrative view.
 
 ### Remaining
 
-- [ ] **Package management: next feature.** Add an administrator package directory and create/edit/activate/deactivate workflows. Validate lesson type, lesson count, price, currency, name, and description. Do not hard-delete packages that have historical purchases. Define and enforce whether a package may be activated or sold when its associated lesson type is inactive; existing purchases and lessons must remain historically valid.
-- [ ] Availability-rule management: create, edit, activate, and deactivate weekly availability rules. Validate weekday and time ranges and handle database overlap conflicts clearly.
-- [ ] Availability-exception management: create, edit, and remove date-specific unavailable or available periods, including full-day exceptions and partial-day ranges.
-- [ ] Lesson administration: searchable lesson list, lesson detail, and controlled manual creation/status changes. Record reasons and audit all sensitive changes.
-- [ ] Credit administration: display student package balances and credit transactions; implement any manual credit adjustment through the existing ledger service, with reason, actor, idempotency, and audit history.
-- [ ] Payment and refund administration: operational views for payment state, refund state, provider references, and reconciliation problems.
-- [ ] Notification and background-job operational views: queued, failed, stale, and retryable work.
-- [ ] Calendar connection and synchronisation status views once the calendar integration exists.
-- [ ] Add an administrator-facing audit-log viewer with useful filters and detail inspection.
-- [ ] Ensure all sensitive administrator mutations record actor, action, target, timestamp, old/new values, and a reason where appropriate.
-- [ ] Add focused route tests for the lesson-type creation/update database `IntegrityError` branches: the named unique-name constraint versus unrelated integrity failures. The current code distinguishes these cases, but the route tests do not yet explicitly exercise those database-level branches.
-- [ ] Add tests for package, availability, lesson, credit-adjustment, and operational admin workflows as they are introduced.
+#### Tutor settings
 
-**Navigation note:** Lesson types are available from the admin sidebar under Configuration. The dashboard's quick-action area currently links to student management and administrator settings only; adding a direct lesson-type shortcut is optional polish, not a blocker.
+- [ ] Build administrator management for tutor settings.
+- [ ] Display and edit the tutor timezone.
+- [ ] Configure minimum booking notice.
+- [ ] Configure maximum advance-booking period.
+- [ ] Configure the cancellation/credit-refund notice period.
+- [ ] Allow the administrator to enable or disable booking.
+- [ ] Validate timezone identifiers using Python's `zoneinfo`.
+- [ ] Ensure the singleton `TutorSetting` record is created and maintained safely.
+- [ ] Add service, route, and validation tests.
 
-**Exit criteria:** The tutor can configure lesson types, packages, and availability, and can manage students, lessons, credits, and operational exceptions through protected pages without editing database rows manually.
+The `TutorSetting` model already exists in `web/models/settings.py`.
+
+#### Availability management
+
+- [ ] Weekly availability-rule directory.
+- [ ] Create availability rules.
+- [ ] Edit availability rules.
+- [ ] Activate and deactivate availability rules.
+- [ ] Validate weekday and time ranges.
+- [ ] Handle overlapping active availability rules.
+- [ ] Date-specific availability exceptions.
+- [ ] Create available and unavailable exceptions.
+- [ ] Support full-day exceptions.
+- [ ] Support partial-day exceptions.
+- [ ] Edit and delete availability exceptions.
+- [ ] Prevent overlapping date-specific exceptions.
+- [ ] Handle database exclusion-constraint errors cleanly.
+- [ ] Record administrator audit events.
+
+#### Lesson administration
+
+- [ ] Searchable lesson directory.
+- [ ] Lesson detail pages.
+- [ ] Manual lesson creation.
+- [ ] Controlled lesson status changes.
+- [ ] Lesson cancellation and rescheduling administration.
+- [ ] Internal notes and administrative reasons.
+- [ ] Lesson history inspection.
+- [ ] Audit all administrative lesson changes.
+
+#### Credit and payment administration
+
+- [ ] Display student package balances.
+- [ ] Display credit transaction history.
+- [ ] Add controlled manual credit adjustments.
+- [ ] Require an administrative reason for manual adjustments.
+- [ ] Use the existing credit ledger service exclusively.
+- [ ] Display payment records.
+- [ ] Display payment statuses and provider references.
+- [ ] Display refund records.
+- [ ] Provide payment/refund reconciliation tools.
+
+#### Operational administration
+
+- [ ] Notification queue management.
+- [ ] Failed notification inspection and retry.
+- [ ] Background-worker health and status views.
+- [ ] Calendar connection and synchronisation status.
+- [ ] Administrator audit-log viewer.
+- [ ] Useful audit filters and event detail inspection.
+
+**Exit criteria:** The administrator can configure lesson types, packages, availability, and tutor settings, and can
+manage students, lessons, credits, and operational exceptions without manually editing database records.
+
+---
 
 ## Phase 3: Google Calendar integration
 
-**Current state: Calendar connection and lesson synchronisation data models exist; the external Google integration is not implemented.**
+**Current state: Calendar connection and lesson synchronisation data models exist. External Google integration is not
+yet implemented.**
 
-- [x] Calendar connection model supports Google account/calendar identity, stored encrypted-token data, scopes, and synchronisation metadata.
-- [ ] Configure the Google Cloud project, Calendar API, OAuth consent screen, credentials, and redirect URLs.
-- [ ] Implement OAuth state validation, callback handling, and error handling.
-- [ ] Implement secure refresh-token encryption and deployed key management/rotation.
-- [ ] Allow the tutor to connect and disconnect a Google account/calendar.
-- [ ] Retrieve busy periods using Google Calendar FreeBusy.
-- [ ] Create, update, and cancel calendar events for Tutor Tim lessons.
-- [ ] Persist event IDs and calendar connection references.
-- [ ] Make calendar operations retry-safe and idempotent.
-- [ ] Define reconciliation when events are manually edited or deleted in Google Calendar.
-- [ ] Implement incremental synchronisation, sync-token expiry recovery, and failure monitoring.
-- [ ] Keep private Google event titles and details hidden from students.
+### Completed
 
-**Exit criteria:** The tutor can connect a calendar, availability calculations account for busy time, and confirmed Tutor Tim lessons are synchronised and recoverable.
+- [x] Calendar connection model.
+- [x] Google account and calendar identity fields.
+- [x] Encrypted refresh-token storage field.
+- [x] OAuth scopes storage.
+- [x] Synchronisation metadata.
+- [x] Lesson calendar event references.
+- [x] Lesson synchronisation status.
+
+### Remaining
+
+- [ ] Configure Google Cloud project.
+- [ ] Enable Google Calendar API.
+- [ ] Configure OAuth consent screen.
+- [ ] Configure OAuth credentials and redirect URLs.
+- [ ] Implement OAuth state validation.
+- [ ] Implement OAuth callback and error handling.
+- [ ] Implement secure refresh-token encryption.
+- [ ] Configure encryption-key management and rotation.
+- [ ] Allow the tutor to connect a Google account.
+- [ ] Allow the tutor to select a calendar.
+- [ ] Allow the tutor to disconnect a calendar.
+- [ ] Retrieve calendar busy periods using Google Calendar FreeBusy.
+- [ ] Create Google Calendar events for confirmed lessons.
+- [ ] Update events when lessons are rescheduled.
+- [ ] Cancel events when lessons are cancelled.
+- [ ] Persist Google event IDs.
+- [ ] Implement retry-safe synchronisation.
+- [ ] Implement idempotent calendar operations.
+- [ ] Handle manually edited or deleted Google events.
+- [ ] Implement incremental synchronisation.
+- [ ] Handle expired synchronisation tokens.
+- [ ] Add synchronisation failure monitoring.
+- [ ] Keep private Google event descriptions hidden from students.
+
+**Exit criteria:** The tutor can connect a Google Calendar, availability calculations account for external busy periods,
+and Tutor Tim lessons are reliably synchronised.
+
+---
 
 ## Phase 4: Availability and booking
 
-**Current state: Scheduling models and database protections exist, and `web/services/booking.py` contains conflict/persistence foundations. A complete booking workflow is not implemented.**
+**Current state: Scheduling models and database protections exist. `web/services/booking.py` contains conflict detection
+and booking persistence helpers, but there is no complete booking workflow.**
 
-- [x] Availability rule and exception models.
-- [x] Database constraints protect against overlapping configured availability periods.
-- [x] Lesson database constraints prevent overlapping active lessons.
-- [~] Booking service contains conflict lookup and a persistence helper, but not the full booking lifecycle.
-- [ ] Implement availability calculation using tutor rules, exceptions, settings, lesson duration, slot interval, buffers, advance-booking limits, existing lessons, and Google Calendar busy periods.
-- [ ] Generate bookable slots for a requested date range.
-- [ ] Handle timezone conversion and daylight-saving transitions explicitly.
-- [ ] Build the student-facing booking calendar and slot-selection interface.
-- [ ] Implement booking confirmation in a transaction that rechecks availability and credit eligibility at commit time.
-- [ ] Ensure a slot cannot be double-booked under concurrent requests.
-- [ ] Implement booking cancellation and rescheduling policies, including notice periods and credit outcomes.
-- [ ] Add concurrency tests for two students attempting to claim the same slot.
-- [ ] Test timezone boundaries, daylight-saving changes, buffers, exceptions, and calendar API failure.
-- [ ] Queue booking confirmation, cancellation, and rescheduling notifications.
+### Completed
 
-**Exit criteria:** A student can see genuinely available slots, book one without double-booking, and manage the resulting appointment reliably.
+- [x] Availability rule model.
+- [x] Availability exception model.
+- [x] Tutor settings model.
+- [x] Lesson scheduling model.
+- [x] Database protection against overlapping active availability rules.
+- [x] Database protection against overlapping availability exceptions.
+- [x] Database protection against overlapping active lessons.
+- [x] Booking conflict lookup helper.
+- [x] Booking persistence helper.
+- [x] Conflict handling for database exclusion-constraint violations.
+
+### Remaining
+
+#### Availability calculation
+
+- [ ] Implement a dedicated availability calculation service.
+- [ ] Read weekly availability rules.
+- [ ] Apply date-specific availability exceptions.
+- [ ] Apply tutor booking settings.
+- [ ] Account for lesson duration.
+- [ ] Account for slot intervals.
+- [ ] Apply minimum booking notice.
+- [ ] Apply maximum advance-booking period.
+- [ ] Apply any additional booking buffers.
+- [ ] Exclude existing lessons.
+- [ ] Exclude Google Calendar busy periods.
+- [ ] Generate available slots for requested date ranges.
+- [ ] Handle timezone conversion.
+- [ ] Handle daylight-saving transitions explicitly.
+- [ ] Handle ambiguous and nonexistent local times.
+
+#### Student booking
+
+- [ ] Build the student-facing booking calendar.
+- [ ] Build date selection.
+- [ ] Display available booking slots.
+- [ ] Allow students to select a lesson type.
+- [ ] Allow students to select an eligible student package.
+- [ ] Validate package ownership and credit availability.
+- [ ] Recheck availability during booking confirmation.
+- [ ] Recheck credit eligibility inside the booking transaction.
+- [ ] Lock relevant records during booking.
+- [ ] Prevent simultaneous bookings of the same time slot.
+- [ ] Record lesson history.
+- [ ] Debit credits through the credit ledger.
+- [ ] Queue booking confirmation notifications.
+- [ ] Trigger Google Calendar synchronisation.
+
+#### Cancellation and rescheduling
+
+- [ ] Define cancellation policy.
+- [ ] Define rescheduling policy.
+- [ ] Enforce cancellation notice requirements.
+- [ ] Determine credit-refund eligibility.
+- [ ] Implement cancellation processing.
+- [ ] Implement rescheduling processing.
+- [ ] Record lesson history and reasons.
+- [ ] Synchronise calendar changes.
+- [ ] Queue appropriate notifications.
+
+#### Testing
+
+- [ ] Concurrent booking tests.
+- [ ] Same-slot contention tests.
+- [ ] Timezone boundary tests.
+- [ ] Daylight-saving tests.
+- [ ] Availability exception tests.
+- [ ] Booking notice-period tests.
+- [ ] Booking advance-limit tests.
+- [ ] Credit eligibility tests.
+- [ ] Calendar API failure tests.
+
+**Exit criteria:** Students can view genuinely available appointments, book without double-booking, and manage
+appointments reliably.
+
+---
 
 ## Phase 5: Student dashboard and lesson management
 
-**Current state: Student account self-service and credit-ledger foundations exist; the student dashboard and lesson-management workflow do not.**
+**Current state: Student account management and credit-ledger foundations exist. The student dashboard and complete
+lesson-management interface remain outstanding.**
 
-- [x] Student account page for name and timezone management.
+### Completed
+
+- [x] Student account page.
+- [x] Name and timezone management.
+- [x] Student-package models.
+- [x] Credit balance tracking.
+- [x] Credit transaction history model.
+- [x] Credit ledger service.
+- [x] Credit change idempotency.
+- [x] Credit balance reconciliation.
+
+### Remaining
+
 - [ ] Build the student dashboard.
-- [ ] Display upcoming, completed, cancelled, and historical lessons.
-- [ ] Display package balances and credit transaction history.
-- [ ] Display payment and package-purchase history.
-- [ ] Add lesson detail pages and cancellation/rescheduling actions.
-- [ ] Display lesson dates/times in the student's preferred IANA timezone.
-- [ ] Display notifications and actionable account messages.
-- [~] Credit service supports ledger-based changes, validation, idempotency, and balance reconciliation; connect it to the complete booking and student-portal workflows.
+- [ ] Display upcoming lessons.
+- [ ] Display completed lessons.
+- [ ] Display cancelled lessons.
+- [ ] Display historical lessons.
+- [ ] Build lesson detail pages.
+- [ ] Display lesson dates in the student's preferred IANA timezone.
+- [ ] Display student package balances.
+- [ ] Display credit transaction history.
+- [ ] Display package purchase history.
+- [ ] Display payment history.
+- [ ] Add lesson cancellation.
+- [ ] Add lesson rescheduling.
+- [ ] Display account notifications.
+- [ ] Display actionable account messages.
+- [ ] Ensure students can only access their own records.
+- [ ] Add comprehensive route and service tests.
 
-**Exit criteria:** Students can manage their own lessons and understand their credit balance and history without administrator intervention.
+**Exit criteria:** Students can manage their accounts, understand their available credits, and manage their appointments
+without administrative intervention.
+
+---
 
 ## Phase 6: Packages, checkout, payments, and refunds
 
-**Current state: Domain models and service foundations exist. Administrator package management and provider-facing checkout/webhook workflows are not complete.**
+**Current state: Package administration, domain models, credit-ledger integration, payment-processing services, and
+refund foundations exist. Provider-facing integration remains outstanding.**
 
-- [x] Package, student-package, payment, refund, and webhook-event models.
-- [x] Package-purchase service creates pending student-package and payment records with idempotency handling; it does not call a provider or mark payment successful.
-- [x] Payment-processing foundations handle verified success, failure, and cancellation outcomes.
-- [x] Successful payment processing is connected to the credit ledger.
-- [x] Refund services support recording/finalising refund outcomes and associated credit changes.
-- [x] Webhook persistence requires a verified-webhook object and records provider event identity.
-- [~] Provider-specific adapters, signature verification, checkout creation, webhook routes, and reconciliation remain outstanding.
-- [ ] Select the initial payment provider and document supported methods and currencies.
-- [ ] Implement provider checkout/session creation and safe return handling.
-- [ ] Verify webhook signatures before constructing verified events.
-- [ ] Implement webhook endpoints, replay protection, idempotent processing, and reconciliation for missing or out-of-order events.
-- [ ] Build the student package catalogue and purchase flow.
-- [ ] Connect package activation and sale eligibility to the lesson-type/package rules established in Phase 2.
-- [ ] Build administrator payment/refund review tools.
-- [ ] Test end-to-end purchase, failed payment, duplicate webhook, partial refund, full refund, and credit restoration against a provider sandbox.
+### Completed
 
-**Exit criteria:** A student can purchase a package, receive credits only after server-side verification of a successful payment, and receive correct credit/payment treatment when a refund occurs.
+- [x] Package model.
+- [x] Student-package model.
+- [x] Payment model.
+- [x] Payment refund model.
+- [x] Webhook-event model.
+- [x] Package purchase service.
+- [x] Pending student-package creation.
+- [x] Pending payment creation.
+- [x] Purchase idempotency.
+- [x] Prevention of duplicate one-time package acquisitions.
+- [x] Verified successful payment processing.
+- [x] Payment amount validation.
+- [x] Payment currency validation.
+- [x] Credit granting following successful payment.
+- [x] Credit ledger integration.
+- [x] Payment failure processing.
+- [x] Payment cancellation processing.
+- [x] `UNSUCCESSFUL_PAYMENT` student-package status.
+- [x] Failed and cancelled purchases release one-time acquisition restrictions.
+- [x] Retrying unsuccessful one-time purchases using a new idempotency key.
+- [x] Prevention of delayed failure events downgrading successful payments.
+- [x] Refund recording and finalisation services.
+- [x] Credit changes associated with refunds.
+- [x] Verified-webhook persistence foundations.
+- [x] Payment-processing and package-purchase tests.
+
+### Remaining
+
+- [ ] Select the initial payment provider.
+- [ ] Document supported currencies and payment methods.
+- [ ] Implement provider-specific payment adapters.
+- [ ] Implement checkout/session creation.
+- [ ] Store provider order references.
+- [ ] Store checkout URLs.
+- [ ] Return students to the correct application workflow after checkout.
+- [ ] Implement provider webhook signature verification.
+- [ ] Validate merchant/account identity.
+- [ ] Validate payment amount and currency against the expected purchase.
+- [ ] Validate provider payment references.
+- [ ] Implement webhook routes.
+- [ ] Implement webhook replay protection.
+- [ ] Handle duplicate and out-of-order webhook events.
+- [ ] Implement retry-safe webhook processing.
+- [ ] Implement payment reconciliation.
+- [ ] Build the student package catalogue.
+- [ ] Build the student package purchasing interface.
+- [ ] Integrate successful purchases with the student dashboard.
+- [ ] Build administrator payment and refund review tools.
+- [ ] Test real purchase flows using the provider sandbox.
+- [ ] Test failed payments, cancellations, duplicate webhooks, partial refunds, full refunds, and credit restoration.
+
+**Important:** Payment-processing service methods are not a substitute for provider verification. Credits must only be
+granted after the application has independently verified an authentic provider payment event.
+
+**Exit criteria:** Students can purchase packages using a real payment provider, receive credits only after verified
+payment, and receive correct credit treatment when payments are refunded.
+
+---
 
 ## Phase 7: Reviews and public testimonials
 
-**Current state: Review and eligibility data structures exist; workflows are not implemented.**
+**Current state: Review and eligibility data models exist, but the complete review workflow has not been implemented.**
 
-- [x] Review and review-eligibility-event models.
-- [~] Eligibility and moderation are represented in the schema, but application services and interfaces remain outstanding.
-- [ ] Define eligibility rules based on completed lessons and administrator overrides.
-- [ ] Implement review submission and editing policy.
-- [ ] Implement administrator moderation, approval, rejection, and audit history.
+### Completed
+
+- [x] Review model.
+- [x] Review eligibility event model.
+- [x] Moderation-related data structures.
+
+### Remaining
+
+- [ ] Define review eligibility based on completed lessons.
+- [ ] Define administrator eligibility overrides.
+- [ ] Implement review submission.
+- [ ] Implement review editing policy.
+- [ ] Implement review moderation.
+- [ ] Implement review approval and rejection.
+- [ ] Record moderation decisions.
+- [ ] Add administrator review management.
 - [ ] Replace static homepage testimonials with approved database-backed reviews.
-- [ ] Add abuse prevention, input validation, and moderation controls.
+- [ ] Implement abuse prevention.
+- [ ] Add validation and moderation tests.
 
-**Exit criteria:** Only eligible students can submit reviews, only approved reviews are public, and moderation decisions are auditable.
+**Exit criteria:** Only eligible students can submit reviews, only approved reviews are publicly displayed, and
+moderation decisions are auditable.
+
+---
 
 ## Phase 8: Notifications and background operations
 
-**Current state: Transactional outbox, queue/worker foundations, and authentication-email delivery are implemented. Operational monitoring and the remaining event types are outstanding.**
+**Current state: Transactional outbox, background workers, queue leasing, and authentication-email delivery are
+implemented. Remaining application notifications and operational monitoring are outstanding.**
 
-- [x] Transactional outbox and notification models.
-- [x] Queue lease/worker foundations.
-- [x] Authentication email delivery path using the Mailjet sender and a worker.
-- [x] Email verification, password reset, password-change security, email-change confirmation, and email-change recovery notifications are queued.
-- [~] Real provider delivery, retry behaviour, and full operational monitoring still require environment-level verification.
-- [ ] Add booking confirmation, cancellation, rescheduling, reminder, payment, and refund notifications.
-- [ ] Add timezone-aware scheduling rules for lesson reminders.
-- [ ] Define retry limits, dead-letter/manual-retry behaviour, and alerting.
-- [ ] Add worker health checks and monitoring for stale leases and repeated failures.
-- [ ] Ensure notifications are idempotent and do not disclose sensitive information.
-- [ ] Ensure email content, CTA labels, and destination URLs accurately describe the action being performed.
+### Completed
 
-**Exit criteria:** Important events reliably generate the correct notification, and failed background work is visible and recoverable.
+- [x] Transactional outbox.
+- [x] Notification model.
+- [x] Queue and worker foundations.
+- [x] Worker leasing.
+- [x] Worker heartbeat and lease renewal.
+- [x] Retry foundations.
+- [x] Authentication email worker.
+- [x] Mailjet sender.
+- [x] Email verification notifications.
+- [x] Password-reset notifications.
+- [x] Password-change security notifications.
+- [x] Email-change confirmation notifications.
+- [x] Email-change recovery notifications.
+- [x] Background-worker logging.
+
+### Remaining
+
+- [ ] Real Mailjet delivery verification.
+- [ ] Booking confirmation emails.
+- [ ] Booking cancellation emails.
+- [ ] Rescheduling emails.
+- [ ] Lesson reminder emails.
+- [ ] Payment confirmation emails.
+- [ ] Payment failure emails.
+- [ ] Refund notifications.
+- [ ] Timezone-aware reminder scheduling.
+- [ ] Notification retry limits.
+- [ ] Dead-letter handling.
+- [ ] Manual retry functionality.
+- [ ] Stale worker-lease monitoring.
+- [ ] Worker health checks.
+- [ ] Operational alerting.
+- [ ] Notification delivery monitoring.
+- [ ] Ensure notification idempotency.
+- [ ] Ensure notification templates do not disclose sensitive information.
+
+**Exit criteria:** Important application events generate reliable notifications, and failed background operations are
+recoverable and visible to administrators.
+
+---
 
 ## Phase 9: Security, quality, and production readiness
 
-**Current state: Strong automated baseline, with successful current CI. External integrations and production operations remain.**
+**Current state: Strong automated testing, substantial security controls, and passing CI. External integration and
+production verification remain.**
+
+### Completed
 
 - [x] Global CSRF protection.
-- [x] Password hashing, session eligibility checks, and password-hash/session-version invalidation.
-- [x] Authentication-specific rate limiting and generic credential/recovery responses.
-- [x] Role and ownership authorisation helpers with tests.
-- [x] PostgreSQL migration/schema checks in CI.
-- [x] Password-reset tokens are hashed, expiring, single-use, and purpose-specific.
-- [x] Password resets invalidate existing sessions and outstanding authentication tokens.
-- [x] Authenticated password changes invalidate other sessions and outstanding authentication tokens.
-- [x] Email-change recovery restores the previous verified email address and requires a password reset.
-- [x] Sensitive authentication and current administrator actions have associated audit events.
-- [x] Latest CI run #58 passed on the latest reviewed commit, including the migration checks, full automated suite, and 80% coverage gate.
-- [ ] Add/maintain tests for every new admin route, service, concurrency boundary, and end-to-end user journey.
-- [ ] Test real Mailjet delivery, Google OAuth/Calendar behaviour, and payment-provider sandbox flows.
-- [ ] Review account recovery for compromised email accounts and loss of access to registered recovery addresses.
-- [ ] Test migration downgrade/rollback paths where safe and document irreversible migrations.
-- [ ] Document production migration steps, database roles/permissions, and required PostgreSQL extensions.
-- [ ] Configure automated backups and perform a restore exercise.
-- [ ] Configure production secrets, secure cookie settings, rate-limit storage, email credentials, and encryption-key rotation.
-- [ ] Add structured logs, error reporting, health checks, and operational alerting.
-- [ ] Perform dependency/security and deployment-configuration reviews.
-- [ ] Deploy to staging and run end-to-end acceptance tests.
-- [ ] Define data retention, privacy, account deletion, and anonymisation procedures.
+- [x] Secure password hashing.
+- [x] Session freshness requirements.
+- [x] Password fingerprint and session-version validation.
+- [x] Authentication rate limiting.
+- [x] Registration rate limiting.
+- [x] Generic credential and recovery responses where appropriate.
+- [x] Role-based authorisation.
+- [x] Ownership checks.
+- [x] Expiring, hashed, purpose-specific authentication tokens.
+- [x] Session and token invalidation after sensitive account changes.
+- [x] Email-change recovery.
+- [x] Administrative audit events.
+- [x] Database constraint enforcement.
+- [x] PostgreSQL migration verification.
+- [x] Automated test suite.
+- [x] 86.33% test coverage on the latest CI run.
+- [x] Centralised logging.
+- [x] Request correlation IDs.
+- [x] Global response security headers.
 
-**Exit criteria:** The application can be deployed, monitored, backed up, restored, and safely upgraded using repeatable procedures.
+### Remaining
+
+- [!] Resolve migration-history compatibility before upgrading any existing persistent database.
+- [ ] Test real Mailjet delivery.
+- [ ] Test Google OAuth and Calendar synchronisation.
+- [ ] Test payment-provider sandbox workflows.
+- [ ] Review account recovery for compromised email accounts.
+- [ ] Review session lifetime and renewal policy.
+- [ ] Review account deletion and anonymisation.
+- [ ] Test migration rollback paths where possible.
+- [ ] Document PostgreSQL extensions and database permissions.
+- [ ] Document production migration procedures.
+- [ ] Configure automated backups.
+- [ ] Perform a database restoration exercise.
+- [ ] Configure production secrets.
+- [ ] Configure secure cookie settings.
+- [ ] Configure production rate-limit storage.
+- [ ] Configure encryption-key management and rotation.
+- [ ] Configure error reporting.
+- [ ] Configure health checks.
+- [ ] Configure operational monitoring and alerting.
+- [ ] Perform dependency and security reviews.
+- [ ] Perform production configuration review.
+- [ ] Deploy to staging.
+- [ ] Execute end-to-end acceptance testing.
+- [ ] Define data retention policies.
+- [ ] Define privacy and anonymisation procedures.
+
+**Exit criteria:** Tutor Tim can be deployed, monitored, backed up, restored, and upgraded safely.
+
+---
 
 ## Phase 10: Retire Calendly
 
 **Current state: Not started. Keep Calendly available until the replacement is proven.**
 
-- [ ] Complete the new booking workflow and Google Calendar synchronisation.
-- [ ] Run the new booking system alongside Calendly in a controlled pilot.
-- [ ] Reconcile bookings and verify that no conflicting appointments are created.
-- [ ] Migrate any required existing booking data.
-- [ ] Update public links and website copy.
-- [ ] Remove Calendly embeds/configuration only after successful acceptance testing.
-- [ ] Monitor the replacement closely after cutover and retain a rollback plan.
+- [ ] Complete availability management.
+- [ ] Complete Google Calendar integration.
+- [ ] Complete student booking.
+- [ ] Complete cancellation and rescheduling.
+- [ ] Run Tutor Tim alongside Calendly during a controlled pilot.
+- [ ] Reconcile appointments between systems.
+- [ ] Verify there are no double-bookings.
+- [ ] Migrate any required existing booking information.
+- [ ] Update public website links.
+- [ ] Update booking-related website copy.
+- [ ] Remove Calendly embeds and configuration.
+- [ ] Monitor the replacement after cutover.
+- [ ] Maintain a rollback plan.
 
-**Exit criteria:** All new bookings are managed by Tutor Tim and the old Calendly workflow can be safely retired.
-
-## Recommended immediate priorities
-
-1. **Finish Phase 2 with package management.** Build the package directory, create/edit forms, activation/deactivation, validation, audit events, and tests. Preserve existing purchases and prevent new sales where the associated lesson type is inactive.
-2. **Complete the remaining admin configuration and operations.** Add availability rules/exceptions, lesson administration, credit/transaction views, payment/refund/notification operations, and an audit-log viewer.
-3. **Close the focused testing gaps.** Add explicit tests for lesson-type database integrity-error handling and add tests as each new admin feature is built. Continue using the successful CI run as the baseline, not as a substitute for external-service testing.
-4. **Implement Google Calendar integration.** Complete OAuth, token handling, FreeBusy, event creation/update/cancellation, and retry/reconciliation before relying on calendar-aware availability.
-5. **Build the booking vertical slice.** Availability calculation → slot display → credit check → transactional booking → calendar event → notification. Prioritise concurrency, timezones, and daylight-saving tests.
-6. **Build the student portal.** Dashboard, lesson history/detail, credit balances, package history, and cancellation/rescheduling.
-7. **Complete provider checkout and webhook processing.** Select one provider, finish the sandbox-tested purchase/refund lifecycle, and expose operational review tools.
-8. **Finish reviews, reminders, production readiness, and the Calendly cutover.**
-
-## Architectural rules to preserve
-
-- Tutor Tim's database is the source of truth for bookings, lesson status, packages, credits, and payment records.
-- Google Calendar is an integration/synchronisation target, not the booking system's authority.
-- All credit changes must go through the ledger service; routes must not update balances directly.
-- Only grant credits after server-side verification of the payment provider's amount, currency, merchant/account, reference, and signature/event authenticity.
-- Use idempotency keys for payment, refund, webhook, booking, and notification operations wherever retries are possible.
-- Keep external API calls outside long-running database transactions; make asynchronous work recoverable.
-- Enforce authorisation and validation on the server, not only in templates or JavaScript.
-- Store event timestamps in UTC and retain IANA timezones for interpretation and display.
-- Preserve historical package, student-package, lesson, payment, credit-transaction, and audit records. Prefer activation/deactivation or archival over destructive deletion.
-- Do not permit a package to be newly purchased when its lesson type is inactive; define the exact administrative activation policy and enforce it in the service layer as well as the UI.
-- Sensitive account and administrator changes must invalidate appropriate sessions/tokens and generate auditable events.
-- Notify users through previously verified contact channels when their account security details change.
-- Account-recovery links, password-reset links, and security-notification links must have clearly differentiated purposes and accurate user-facing wording.
+**Exit criteria:** All new bookings are managed through Tutor Tim, and Calendly has been safely retired.
 
 ---
 
-**Overall assessment:** The authentication foundation is substantially complete, the first administrator can be provisioned safely, and Phase 2 has progressed through student and lesson-type management. The latest code has a passing CI run. The next concrete implementation task should be **administrator package management**, followed by availability administration. Once the configuration and calendar foundations are in place, the project should move into a complete booking vertical slice rather than adding more isolated schema work.
+## Recommended implementation order
+
+1. Resolve the migration-history compatibility question.
+2. Complete administrator tutor settings and availability management.
+3. Implement Google Calendar OAuth and synchronisation.
+4. Build the complete availability calculation service.
+5. Implement student booking, cancellation, and rescheduling.
+6. Build the student dashboard and lesson-management experience.
+7. Complete payment-provider integration and checkout.
+8. Complete administrative lesson, credit, and operational management.
+9. Implement reviews and remaining notifications.
+10. Complete production readiness and retire Calendly.
+
+## Architectural rules to preserve
+
+- Tutor Tim's database remains the source of truth for bookings, lesson statuses, packages, credits, and payments.
+- Google Calendar is an integration and synchronisation target, not the booking authority.
+- All credit changes must go through the credit ledger service.
+- Routes must not modify credit balances directly.
+- Credits must only be granted following server-side payment verification.
+- Use idempotency keys for payment, refund, webhook, booking, and notification operations.
+- External API calls should not occur inside long-running database transactions.
+- Background operations must be recoverable.
+- Enforce validation and authorisation on the server.
+- Store timestamps in UTC and retain IANA timezones for interpretation and display.
+- Preserve historical student-package, lesson, payment, credit-transaction, and audit records.
+- Prefer activation/deactivation over destructive deletion.
+- Never permit the purchase of packages associated with inactive lesson types.
+- Use consistent database lock ordering to prevent avoidable concurrency problems.
+- Sensitive administrator and account changes must produce audit events.
+- Security notifications must use previously verified contact channels.
+- Account-recovery, password-reset, and email-change links must have clearly differentiated purposes.
+- Maintain the automated coverage requirement and add regression tests with every new feature.
+
+---
+
+**Overall assessment:** The authentication foundation and administrator application are substantially implemented.
+Student, lesson-type, and package administration are now functional, and payment-processing foundations have advanced.
+
+The next major milestone is **Tutor Settings and Availability Administration**. Once that is complete, Google Calendar
+integration and the booking lifecycle should become the primary development focus.
+
+The project should now move towards connecting its existing backend components into complete user-facing workflows
+rather than adding more isolated database infrastructure.
