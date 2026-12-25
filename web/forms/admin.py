@@ -339,3 +339,9 @@ class PackageDeleteForm(FlaskForm):
     """CSRF-protected form for package deletion."""
 
     submit = SubmitField("Confirm")
+
+
+class TutorSettingsForm(FlaskForm):
+    """CSRF-protected form for tutor settings."""
+
+    submit = SubmitField("Save settings")

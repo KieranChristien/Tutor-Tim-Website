@@ -35,8 +35,19 @@ Please use an email address to register and verify your account.
     help_text="Use a unique password that you do not use on other websites."
     ) }}
 
-    {{ render_field(form.timezone) }}
+    {{ render_field(
+    form.timezone,
+    help_text="Automatically detected from your browser. You can change it if necessary."
+    ) }}
+
     {{ form.submit(class_="btn auth-submit") }}
 </form>
 <div class="auth-links"><a href="{{ url_for('auth.login') }}">Already have an account? Log in</a></div>
+{% endblock %}
+
+{% block scripts %}
+<script
+        src="{{ url_for('static', filename='js/register.js') }}"
+        defer
+></script>
 {% endblock %}
