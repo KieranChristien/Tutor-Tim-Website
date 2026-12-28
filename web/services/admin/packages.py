@@ -497,11 +497,6 @@ def update_package(
     if not isinstance(is_one_time, bool):
         raise ValueError("is_one_time must be a boolean.")
 
-    _validate_unique_name(
-        name,
-        exclude_id=package.id,
-    )
-
     old_values = {
         "lesson_type_id": package.lesson_type_id,
         "name": package.name,
@@ -532,6 +527,11 @@ def update_package(
         raise PackageUnchangedError(
             "The package has not been changed.",
         )
+
+    _validate_unique_name(
+        name,
+        exclude_id=package.id,
+    )
 
     package.lesson_type_id = lesson_type_id
     package.name = name

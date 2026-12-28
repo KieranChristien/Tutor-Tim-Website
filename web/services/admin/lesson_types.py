@@ -293,11 +293,6 @@ def update_lesson_type(
         lock=True,
     )
 
-    _validate_unique_name(
-        name,
-        exclude_id=lesson_type.id,
-    )
-
     old_values = {
         "name": lesson_type.name,
         "description": lesson_type.description,
@@ -316,6 +311,11 @@ def update_lesson_type(
         raise LessonTypeUnchangedError(
             "The lesson type has not been changed.",
         )
+
+    _validate_unique_name(
+        name,
+        exclude_id=lesson_type.id,
+    )
 
     lesson_type.name = name
     lesson_type.description = description
