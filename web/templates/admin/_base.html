@@ -60,7 +60,7 @@
 
             <section class="admin-nav-section">
 
-                <h3>Workspace</h3>
+                <h3>Administration</h3>
 
                 <a
                         href="{{ url_for('admin.dashboard') }}"
@@ -70,8 +70,14 @@
                 {% endif %}
                 >
                 <span aria-hidden="true">⌂</span>
-                Admin dashboard
+                Dashboard
                 </a>
+
+            </section>
+
+            <section class="admin-nav-section">
+
+                <h3>Workspace</h3>
 
                 <a href="{{ url_for('admin.students') }}"
                    class="admin-nav-link{% if request.endpoint in [

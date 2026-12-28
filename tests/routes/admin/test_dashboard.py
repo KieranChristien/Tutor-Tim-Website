@@ -183,7 +183,7 @@ def test_admin_account_navigation_includes_dashboard_link(
 
     assert response.status_code == 200
 
-    assert b"Admin dashboard" in response.data
+    assert b"Dashboard" in response.data
 
     assert b'href="/admin/"' in response.data
 
