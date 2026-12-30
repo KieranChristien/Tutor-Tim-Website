@@ -1,4 +1,3 @@
-from wtforms.fields.choices import SelectChoice
 from wtforms.validators import (
     DataRequired,
     Optional,
@@ -17,10 +16,10 @@ TIMEZONE_INVALID = "Please select a valid time zone."
 # Use IANA time zone identifiers as both the stored values and labels.
 TIMEZONE_NAMES = frozenset(available_timezones())
 
-TIMEZONE_CHOICES = [
-    SelectChoice("", "Select a time zone"),
+TIMEZONE_CHOICES: list[tuple[str, str]] = [
+    ("", "Select a time zone"),
     *[
-        SelectChoice(name, name)
+        (name, name)
         for name in sorted(TIMEZONE_NAMES, key=str.casefold)
     ],
 ]
